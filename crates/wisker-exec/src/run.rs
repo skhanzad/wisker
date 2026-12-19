@@ -18,9 +18,13 @@ use std::time::{Duration, Instant};
 use wisker_core::shell::Shell;
 use wisker_core::text::{TailBuffer, Utf8Chunker, clean_terminal_output};
 
+/// Receives live output (stdout and stderr interleaved, whole UTF-8 characters, terminal
+/// escapes intact) instead of the terminal, e.g. to draw it inside a pane.
+pub type Sink = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Io {
-    /// Stream to the terminal and capture the tail.
+    /// Stream to the terminal (or the spec's sink) and capture the tail.
     Tee,
     /// Hand the terminal to the child (interactive programs). Nothing is captured.
     Inherit,
@@ -44,6 +48,13 @@ pub struct ExecSpec<'a> {
     /// Run in its own process group so the whole tree can be killed and terminal
     /// Ctrl-C does not reach it (wisker decides).
     pub isolate: bool,
+    /// With [`Io::Tee`]: deliver output here instead of writing it to the terminal.
+    pub sink: Option<Sink>,
+    /// Windows: give the child a hidden console of its own, so nothing it does can draw
+    /// over a full-screen UI. No effect elsewhere.
+    pub no_console: bool,
+    /// Run this program with these arguments directly; `command` is then only a label.
+    pub program: Option<(&'a Path, &'a [String])>,
 }
 
 impl<'a> ExecSpec<'a> {
@@ -59,6 +70,9 @@ impl<'a> ExecSpec<'a> {
             tail_bytes: 64 * 1024,
             interrupt: None,
             isolate: false,
+            sink: None,
+            no_console: false,
+            program: None,
         }
     }
 }
@@ -85,7 +99,11 @@ impl ExecResult {
 }
 
 fn build(spec: &ExecSpec<'_>, allow_direct: bool) -> (Command, bool) {
-    let (mut cmd, direct) = match allow_direct.then(|| spec.shell.direct_argv(spec.command)).flatten() {
+    let direct_argv = match spec.program {
+        Some((prog, args)) => Some((prog.to_path_buf(), args.to_vec())),
+        None => allow_direct.then(|| spec.shell.direct_argv(spec.command)).flatten(),
+    };
+    let (mut cmd, direct) = match direct_argv {
         Some((prog, args)) => {
             let mut c = Command::new(prog);
             c.args(args);
@@ -118,17 +136,25 @@ fn build(spec: &ExecSpec<'_>, allow_direct: bool) -> (Command, bool) {
             cmd.stdin(if spec.stdin_null { Stdio::null() } else { Stdio::inherit() }).stdout(Stdio::piped()).stderr(Stdio::piped());
         }
     }
+    #[cfg(unix)]
     if spec.isolate {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut flags = 0;
+        if spec.isolate {
+            flags |= CREATE_NEW_PROCESS_GROUP;
         }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-            cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+        if spec.no_console && spec.io != Io::Inherit {
+            flags |= CREATE_NO_WINDOW;
+        }
+        if flags != 0 {
+            cmd.creation_flags(flags);
         }
     }
     (cmd, direct)
@@ -174,6 +200,7 @@ fn spawn_reader(
     mut src: impl Read + Send + 'static,
     tail: Arc<Mutex<TailBuffer>>,
     tee: bool,
+    sink: Option<Sink>,
     is_err: bool,
     done: mpsc::Sender<()>,
 ) -> std::thread::JoinHandle<()> {
@@ -188,7 +215,12 @@ fn spawn_reader(
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(_) => break,
             };
-            if tee {
+            if let Some(sink) = &sink {
+                let text = chunker.push(&buf[..n], &mut scratch);
+                if !text.is_empty() {
+                    sink(&text);
+                }
+            } else if tee {
                 if cfg!(windows) {
                     // Windows consoles reject invalid/split UTF-8: re-chunk on boundaries.
                     let text = chunker.push(&buf[..n], &mut scratch);
@@ -244,12 +276,13 @@ pub fn run(spec: &ExecSpec<'_>) -> ExecResult {
     let (done_tx, done_rx) = mpsc::channel();
     let mut readers = 0;
     let tee = spec.io == Io::Tee;
+    let sink = spec.sink.clone().filter(|_| tee);
     if let Some(out) = child.stdout.take() {
-        spawn_reader(out, tail.clone(), tee, false, done_tx.clone());
+        spawn_reader(out, tail.clone(), tee, sink.clone(), false, done_tx.clone());
         readers += 1;
     }
     if let Some(err) = child.stderr.take() {
-        spawn_reader(err, tail.clone(), tee, true, done_tx.clone());
+        spawn_reader(err, tail.clone(), tee, sink, true, done_tx.clone());
         readers += 1;
     }
     drop(done_tx);
@@ -344,6 +377,32 @@ mod tests {
         if wisker_core::shell::resolve_program("git").is_some() {
             assert!(r.direct, "{r:?}");
             assert!(r.output.contains("git version"));
+        }
+    }
+
+    #[test]
+    fn sink_receives_live_output_and_program_skips_the_shell() {
+        let sh = shell();
+        let cwd = std::env::temp_dir();
+        let seen = Arc::new(Mutex::new(String::new()));
+        let s2 = seen.clone();
+        let mut spec = ExecSpec::new("echo sink-check", &cwd, &sh);
+        spec.stdin_null = true;
+        spec.no_console = true;
+        spec.sink = Some(Arc::new(move |t: &str| s2.lock().unwrap().push_str(t)));
+        let r = run(&spec);
+        assert_eq!(r.exit_code, Some(0), "{r:?}");
+        assert!(seen.lock().unwrap().contains("sink-check"));
+        assert!(r.output.contains("sink-check"), "the tail is still captured");
+
+        if let Some(git) = wisker_core::shell::resolve_program("git") {
+            let args = vec!["--version".to_string()];
+            let mut spec = ExecSpec::new("git (label only)", &cwd, &sh);
+            spec.io = Io::Quiet;
+            spec.stdin_null = true;
+            spec.program = Some((&git, &args));
+            let r = run(&spec);
+            assert!(r.direct && r.output.contains("git version"), "{r:?}");
         }
     }
 

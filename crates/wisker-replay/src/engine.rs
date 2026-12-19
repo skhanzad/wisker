@@ -117,6 +117,7 @@ impl Runner<'_> {
             return Ok(StepResult::Skipped);
         }
         self.ui.on(UiEvent::Running { command: &v.command, risk: v.risk, approved_by: &v.by });
+        let sink = self.ui.sink();
         let spec = ExecSpec {
             command: &v.command,
             cwd,
@@ -128,6 +129,9 @@ impl Runner<'_> {
             tail_bytes: self.opts.agent.tail_bytes,
             interrupt: Some(&self.interrupt),
             isolate: true,
+            no_console: sink.is_some(),
+            sink,
+            program: None,
         };
         let mut r = wisker_exec::run(&spec);
         if let Some(e) = &r.spawn_error {

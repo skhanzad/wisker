@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use wisker_core::Effort;
 use wisker_core::context::EnvSnapshot;
 use wisker_core::shell::Shell;
-use wisker_exec::{ApprovalMode, Assessment, ExecResult, ExecSpec, Io, Risk, assess};
+use wisker_exec::{ApprovalMode, Assessment, ExecResult, ExecSpec, Io, Risk, Sink, assess};
 use wisker_predict::Rules;
 use wisker_store::{Decision, Event, ObjectId, Origin, Recorder, SessionMode, SessionStatus, Store};
 
@@ -51,6 +51,10 @@ pub trait AgentUi {
     fn ask(&mut self, question: &str) -> Option<String>;
     fn io(&self) -> Io {
         Io::Tee
+    }
+    /// Where command output goes instead of the terminal (a full-screen UI's pane).
+    fn sink(&self) -> Option<Sink> {
+        None
     }
 }
 
@@ -373,6 +377,7 @@ impl<'a> Agent<'a> {
 
     fn exec(&mut self, command: &str) -> ExecResult {
         let cwd = PathBuf::from(&self.state.cwd);
+        let sink = self.ui.sink();
         let spec = ExecSpec {
             command,
             cwd: &cwd,
@@ -384,6 +389,9 @@ impl<'a> Agent<'a> {
             tail_bytes: self.opts.tail_bytes,
             interrupt: Some(&self.interrupt),
             isolate: true,
+            no_console: sink.is_some(),
+            sink,
+            program: None,
         };
         let mut r = wisker_exec::run(&spec);
         if let Some(e) = &r.spawn_error {
