@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/wisker-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+authors = ["wisker contributors"]
+description = "A local-first, predictive, self-healing, auditable agentic terminal"
+
+[workspace.dependencies]
+wisker-core = { path = "crates/wisker-core", version = "0.1.0" }
+wisker-store = { path = "crates/wisker-store", version = "0.1.0" }
+wisker-predict = { path = "crates/wisker-predict", version = "0.1.0" }
+wisker-exec = { path = "crates/wisker-exec", version = "0.1.0" }
+wisker-agent = { path = "crates/wisker-agent", version = "0.1.0" }
+wisker-replay = { path = "crates/wisker-replay", version = "0.1.0" }
+
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+# `pure` keeps the build free of a C toolchain while still using SIMD Rust intrinsics.
+blake3 = { version = "1.8", features = ["pure"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-decode"] }
+regex = "1"
+crossterm = "0.29"
+clap = { version = "4.6", features = ["derive"] }
+unicode-width = "0.2"
+dirs = "7"
+ctrlc = "3.5"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+# Keep dependencies fast in debug builds so the REPL stays snappy during development.
+opt-level = 2

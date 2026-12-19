@@ -1,0 +1,202 @@
+//! User configuration (`<home>/config.toml`). Every field has a sensible default so an
+//! empty or partial file is always valid.
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Config {
+    pub shell: ShellConfig,
+    pub agent: AgentConfig,
+    pub predict: PredictConfig,
+    pub record: RecordConfig,
+    pub backends: BackendsConfig,
+    /// Extra output-aware fix rules, appended to the built-in set.
+    pub rules: Vec<RuleConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ShellConfig {
+    /// Shell used for commands that need one (pipes, redirects, builtins).
+    /// `None` = auto: pwsh/powershell on Windows, `$SHELL` or `/bin/sh` elsewhere.
+    /// Accepts `pwsh`, `powershell`, `cmd`, `bash`, `zsh`, `sh` or an absolute path.
+    pub program: Option<String>,
+    /// Load the user's shell profile for each command (slower, but sees aliases).
+    pub load_profile: bool,
+    /// Programs that need a real TTY and therefore run without output capture.
+    pub interactive: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentConfig {
+    /// `claude`, `codex`, `ollama[:model]`, `openai[:model]` or `script:<file>`.
+    pub backend: String,
+    pub model: Option<String>,
+    pub max_steps: u32,
+    /// `paranoid` | `safe` | `auto` | `yolo` (see `wisker_exec::policy`).
+    pub approval: String,
+    pub command_timeout_secs: u64,
+    /// Snapshot the git working tree before risky agent commands so it can be restored.
+    pub checkpoints: bool,
+    /// Byte budget for command output included in each model prompt.
+    pub output_context_bytes: usize,
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self {
+            backend: "claude".into(),
+            model: None,
+            max_steps: 30,
+            approval: "safe".into(),
+            command_timeout_secs: 900,
+            checkpoints: true,
+            output_context_bytes: 6_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PredictConfig {
+    pub enabled: bool,
+    /// Local small language model for inline completion: `off`, `ollama` or `openai`
+    /// (any OpenAI-compatible `/v1/completions` server: llama.cpp, LM Studio, vLLM...).
+    pub slm: String,
+    pub slm_url: String,
+    pub slm_model: String,
+    pub slm_timeout_ms: u64,
+    /// Idle time after a keystroke before the SLM is consulted.
+    pub debounce_ms: u64,
+    /// The SLM suggestion replaces the statistical one only when the latter scores below this.
+    pub slm_override_below: f32,
+    /// Frecency half-life.
+    pub half_life_days: f64,
+}
+
+impl Default for PredictConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            slm: "off".into(),
+            slm_url: "http://127.0.0.1:11434".into(),
+            slm_model: "qwen2.5-coder:0.5b".into(),
+            slm_timeout_ms: 1_500,
+            debounce_ms: 90,
+            slm_override_below: 0.35,
+            half_life_days: 14.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordConfig {
+    /// Version manual REPL commands too (each REPL run becomes an `m/<id>` session).
+    pub manual_sessions: bool,
+    /// Bytes of output tail kept per command in the store.
+    pub output_tail_bytes: usize,
+    /// Learn from commands (feed the prediction model).
+    pub learn: bool,
+    /// Like HISTCONTROL=ignorespace: commands starting with a space are never learned or stored.
+    pub ignore_space_prefixed: bool,
+    /// Skip learning commands that look like they contain secrets, and redact secrets in outputs.
+    pub redact_secrets: bool,
+}
+
+impl Default for RecordConfig {
+    fn default() -> Self {
+        Self {
+            manual_sessions: true,
+            output_tail_bytes: 64 * 1024,
+            learn: true,
+            ignore_space_prefixed: true,
+            redact_secrets: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct BackendsConfig {
+    pub claude: CliBackendConfig,
+    pub codex: CliBackendConfig,
+    pub ollama: HttpBackendConfig,
+    pub openai: HttpBackendConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct CliBackendConfig {
+    /// Executable name or path (defaults to `claude` / `codex`).
+    pub bin: Option<String>,
+    pub model: Option<String>,
+    pub extra_args: Vec<String>,
+    pub timeout_secs: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct HttpBackendConfig {
+    pub url: Option<String>,
+    pub model: Option<String>,
+    pub timeout_secs: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct RuleConfig {
+    pub name: String,
+    /// Regex matched against the (ANSI-stripped) output tail.
+    pub output: String,
+    /// Optional regex the failing command must match.
+    pub command: Option<String>,
+    /// Fire only when the command failed (default true).
+    pub on_success: bool,
+    /// Suggested command; `$1`.. are output captures, `{cmd}` the failed command,
+    /// `{args1}` everything after the first word.
+    pub suggest: String,
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str(&text).with_context(|| format!("invalid config file {}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let text = toml::to_string_pretty(self)?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_config_uses_defaults() {
+        let cfg: Config = toml::from_str("[agent]\nbackend = \"codex\"\n").unwrap();
+        assert_eq!(cfg.agent.backend, "codex");
+        assert_eq!(cfg.agent.max_steps, 30);
+        assert!(cfg.predict.enabled);
+    }
+
+    #[test]
+    fn roundtrip() {
+        let cfg = Config::default();
+        let text = toml::to_string_pretty(&cfg).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.agent.backend, cfg.agent.backend);
+    }
+}

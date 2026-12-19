@@ -1,0 +1,17 @@
+[package]
+name = "wisker-replay"
+description = "Shareable workflow recipes: extraction, parameterisation, replay, adaptive repair and resume"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+wisker-core.workspace = true
+wisker-store.workspace = true
+wisker-exec.workspace = true
+wisker-agent.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+toml.workspace = true

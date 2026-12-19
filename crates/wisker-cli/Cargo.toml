@@ -1,0 +1,27 @@
+[package]
+name = "wisker"
+description = "A local-first, predictive, self-healing, auditable agentic terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "wisker"
+path = "src/main.rs"
+
+[dependencies]
+wisker-core.workspace = true
+wisker-store.workspace = true
+wisker-predict.workspace = true
+wisker-exec.workspace = true
+wisker-agent.workspace = true
+wisker-replay.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crossterm.workspace = true
+clap.workspace = true
+unicode-width.workspace = true
+ctrlc.workspace = true

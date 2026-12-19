@@ -1,0 +1,15 @@
+[package]
+name = "wisker-predict"
+description = "Sub-millisecond command prediction: radix top-k trie, frecency, Markov transitions, output-aware fix rules and an optional local SLM"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+wisker-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
