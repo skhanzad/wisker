@@ -1,0 +1,27 @@
+# A shareable recipe: wisker recipe import examples/recipes/rust-ci.toml
+# then: wisker replay rust-ci -p profile=release   (add --dry-run to preview risks)
+
+[recipe]
+name = "rust-ci"
+description = "Format check, lint, test and build a Rust workspace"
+
+[params.profile]
+default = "dev"
+description = "Cargo profile for the final build (dev or release)"
+
+[[steps]]
+run = "cargo fmt --all --check"
+allow_failure = true
+note = "formatting drift is reported, not fatal"
+
+[[steps]]
+run = "cargo clippy --workspace --all-targets"
+
+[[steps]]
+run = "cargo test --workspace"
+
+[[steps]]
+run = "cargo build --workspace --profile {{profile}}"
+
+[verify]
+run = "cargo metadata --format-version 1 --no-deps"

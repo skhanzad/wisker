@@ -204,3 +204,18 @@ fn record_predict_forget_and_hooks() {
     }
     assert!(!sb.run(&["init", "tcsh"]).status.success());
 }
+
+#[test]
+fn shipped_examples_work() {
+    let sb = Sandbox::new("examples");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let demo = sb.dir("demo");
+    let backend = format!("script:{}", examples.join("offline-demo.jsonl").display());
+    let t = ok(&sb.run(&["do", "-C", demo.to_str().unwrap(), "-y", "--non-interactive", "-b", &backend, "make this a git repo"]));
+    assert!(t.contains("verified"), "{t}");
+    assert!(demo.join(".git").is_dir());
+
+    ok(&sb.run(&["recipe", "import", examples.join("recipes/rust-ci.toml").to_str().unwrap()]));
+    let t = ok(&sb.run(&["replay", "rust-ci", "-p", "profile=release", "--dry-run"]));
+    assert!(t.contains("cargo build --workspace --profile release"), "{t}");
+}

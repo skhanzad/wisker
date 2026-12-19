@@ -21,7 +21,7 @@ pub fn init(shell: &str) -> Result<i32> {
 
 fn line(ok: bool, what: &str, detail: impl std::fmt::Display) {
     let mark = if ok { green(style::sym_ok()) } else { yellow("!") };
-    println!("  {mark} {:<16} {detail}", what);
+    println!("  {mark} {:<22} {detail}", what);
 }
 
 pub fn doctor(app: &mut App) -> Result<i32> {

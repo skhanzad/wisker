@@ -1,0 +1,5 @@
+// Canned planner replies for the `script:` backend: try the agent loop, versioning and
+// replay with no model at all.  wisker do -b script:examples/offline-demo.jsonl "make this a git repo"
+{"thought": "There is no repository yet; create one.", "plan": ["git init", "verify"], "action": "run", "command": "git init -q", "verify": null, "summary": null, "question": null}
+{"thought": "Check the result before claiming success.", "plan": ["verify"], "action": "run", "command": "git status --short", "verify": null, "summary": null, "question": null}
+{"thought": "The repository exists.", "plan": [], "action": "done", "command": null, "verify": "git rev-parse --is-inside-work-tree", "summary": "Initialized an empty git repository.", "question": null}
