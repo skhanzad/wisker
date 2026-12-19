@@ -249,9 +249,108 @@ pub fn assess(command: &str) -> Assessment {
     a
 }
 
+const CONTROL_KEYWORDS: &[&str] = &[
+    "if", "elseif", "else", "elif", "then", "fi", "while", "until", "for", "foreach", "do", "done", "try", "catch", "finally", "switch",
+    "case", "esac",
+];
+
+/// Re-split the inside of braces and parentheses so control flow is judged by the
+/// commands it runs, not by its keywords.
+fn split_blocks(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let (mut sq, mut dq) = (false, false);
+    for c in s.chars() {
+        match c {
+            '\'' if !dq => sq = !sq,
+            '"' if !sq => dq = !dq,
+            '{' | '}' | '(' | ')' if !sq && !dq => {
+                out.push('\n');
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn classify_segment(seg: &str, a: &mut Assessment) {
-    let mut words: Vec<String> = wisker_core::shell::split_words(seg, false)
-        .unwrap_or_else(|| seg.split_whitespace().map(str::to_string).collect());
+    // Closers left over from splitting `(cd x && make)` or `{ Remove-Item x }`.
+    let t = seg.trim().trim_end_matches([')', '}']).trim_end();
+    let first = t.split_whitespace().next().unwrap_or("");
+    let first_lower = first.to_ascii_lowercase();
+    // Control flow (`if (...) { ... }`, `for x in ...; do ...`): classify what it runs.
+    if CONTROL_KEYWORDS.contains(&first_lower.as_str()) || t.starts_with(['{', '}', '(', ')']) {
+        let rest = if t.starts_with(['{', '}', '(', ')']) { &t[1..] } else { &t[first.len()..] };
+        // `for x in a b c` and `case $x in` list words, not commands (substitutions
+        // inside them are caught by the whole-line checks).
+        let header_only = matches!(first_lower.as_str(), "for" | "case" | "select") && !rest.trim_start().starts_with('(');
+        if !header_only {
+            for s in segments(&split_blocks(rest)) {
+                classify_segment(&s, a);
+            }
+        }
+        return;
+    }
+    // Member access left over from `(expr).Count`.
+    if t.starts_with('.') && t[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+        if has_method_call(t) {
+            a.raise(Risk::Mutating, "calls a method");
+        }
+        return;
+    }
+    // PowerShell sub-expressions and arrays, `@(...)`: classify what is inside.
+    if let Some(rest) = t.strip_prefix('@') {
+        for s in segments(&split_blocks(rest)) {
+            classify_segment(&s, a);
+        }
+        if has_method_call(t) {
+            a.raise(Risk::Mutating, "calls a method");
+        }
+        return;
+    }
+    // PowerShell variables: `$x = <command>` is judged by its right-hand side; a bare
+    // expression (`$c.Count -eq 1`) only reads, unless it calls a method.
+    if first.starts_with('$') && first.len() > 1 {
+        let assignment = t.find('=').and_then(|i| {
+            let lhs = t[..i].trim_end().trim_end_matches(['+', '-', '*', '/', '%', '?']).trim_end();
+            (!lhs.is_empty() && !lhs.contains(char::is_whitespace) && !t[i + 1..].starts_with('=')).then(|| &t[i + 1..])
+        });
+        match assignment {
+            Some(rhs) => {
+                for s in segments(&split_blocks(rhs)) {
+                    classify_segment(&s, a);
+                }
+            }
+            None if t.contains("::") || has_method_call(t) => a.raise(Risk::Mutating, "calls a method"),
+            // `foreach ($f in <command>)`: judge the command.
+            None if t.split_whitespace().nth(1).is_some_and(|w| w.eq_ignore_ascii_case("in")) => {
+                let rest = t.splitn(3, char::is_whitespace).nth(2).unwrap_or("");
+                for s in segments(&split_blocks(rest)) {
+                    classify_segment(&s, a);
+                }
+            }
+            None => {
+                // `$c.Count -eq 1` and `$env:PATH` are expressions; bash's `$CMD args`
+                // runs whatever program the variable names.
+                let second = t.split_whitespace().nth(1);
+                let expression = first.contains(['.', '[', ':']) || second.is_some_and(is_ps_operator);
+                if !expression {
+                    a.raise(Risk::Mutating, "runs a program named by a variable");
+                }
+            }
+        }
+        return;
+    }
+    // Literal values (numbers) are expressions, not programs.
+    if first.starts_with(|c: char| c.is_ascii_digit()) && first.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+        if has_method_call(t) {
+            a.raise(Risk::Mutating, "calls a method");
+        }
+        return;
+    }
+    let mut words: Vec<String> = wisker_core::shell::split_words(t, false)
+        .unwrap_or_else(|| t.split_whitespace().map(str::to_string).collect());
     // Strip env assignments and harmless wrappers; note privilege escalation.
     loop {
         let Some(first) = words.first() else { return };
@@ -292,7 +391,8 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
         | "sort-object" | "select-object" | "where-object" | "get-member" | "get-service" | "get-help" | "man" | "help"
         | "column" | "nl" | "rev" | "sha256sum" | "md5sum" | "shasum" | "certutil" | "get-filehash" | "ver" | "systeminfo"
         | "tasklist" | "netstat" | "ipconfig" | "ifconfig" | "ping" | "nslookup" | "dig" | "lsof" | "top" | "htop" | "env"
-        | "history" | "clear" | "cls" | "sleep" | "start-sleep" | "exit" => (ro, ""),
+        | "history" | "clear" | "cls" | "sleep" | "start-sleep" | "exit" | "return" | "break" | "continue" | "[" | "[["
+        | "get-itemproperty" | "split-path" | "join-path" | "get-variable" | "write-error" | "write-warning" => (ro, ""),
         "find" => {
             if has("-delete") || has("-exec") || has("-execdir") || has("-ok") {
                 (Risk::High, "find with -delete/-exec")
@@ -422,6 +522,62 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
         _ => (Risk::Mutating, "unknown program (treated as modifying)"),
     };
     a.raise(risk, if why.is_empty() { format!("{prog}: {}", risk.as_str()) } else { why.to_string() });
+    // Script blocks passed to cmdlets (`Where-Object { ... }`, `Invoke-Command { ... }`)
+    // run commands of their own.
+    if let Some(block) = script_block(t) {
+        for s in segments(&split_blocks(block)) {
+            classify_segment(&s, a);
+        }
+    }
+}
+
+/// The text after the first unquoted ` { ` (a PowerShell script block), if any. Brace
+/// expansion (`{a,b}`), `${VAR}` and `find -exec {} \;` do not match.
+fn script_block(s: &str) -> Option<&str> {
+    let b = s.as_bytes();
+    let (mut sq, mut dq) = (false, false);
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'\'' if !dq => sq = !sq,
+            b'"' if !sq => dq = !dq,
+            b'{' if !sq && !dq && i > 0 && b[i - 1].is_ascii_whitespace() && b.get(i + 1).is_some_and(u8::is_ascii_whitespace) => {
+                return Some(&s[i + 1..]);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Words after a PowerShell variable that make the segment an expression rather than a
+/// bash-style `$CMD args` invocation.
+fn is_ps_operator(w: &str) -> bool {
+    let Some(op) = w.strip_prefix('-') else { return false };
+    let op = op.to_ascii_lowercase();
+    PS_OPERATORS.contains(&op.as_str()) || op.strip_prefix(['c', 'i']).is_some_and(|o| PS_OPERATORS.contains(&o))
+}
+
+const PS_OPERATORS: &[&str] = &[
+    "eq", "ne", "gt", "ge", "lt", "le", "like", "notlike", "match", "notmatch", "contains", "notcontains", "in", "notin", "and",
+    "or", "xor", "not", "is", "isnot", "as", "replace", "split", "join", "f", "band", "bor",
+];
+
+/// `$x.Method(` (a .NET method call, which may mutate) as opposed to `$x.Property`.
+fn has_method_call(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while let Some(p) = s[i..].find('.') {
+        let start = i + p + 1;
+        let mut j = start;
+        while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
+            j += 1;
+        }
+        if j > start && b.get(j) == Some(&b'(') {
+            return true;
+        }
+        i = start;
+    }
+    false
 }
 
 fn git_risk(sub: &str, args: &[&str]) -> (Risk, &'static str) {
@@ -492,6 +648,27 @@ mod tests {
         assert_eq!(r("Remove-Item -Recurse -Force C:\\"), Risk::Critical);
         assert_eq!(r("format c: /q"), Risk::Critical);
         assert_eq!(r("psql -c \"DROP TABLE users\""), Risk::High);
+    }
+
+    #[test]
+    fn control_flow_and_expressions_are_judged_by_what_they_run() {
+        // A real verification command proposed by Claude Code during a live run.
+        assert_eq!(r("$c = @(Get-Content -LiteralPath hello.txt); if ($c.Count -eq 1 -and $c[0] -ceq 'hello from wisker') { exit 0 } else { exit 1 }"), Risk::ReadOnly);
+        assert_eq!(r("if (Test-Path x) { Remove-Item x }"), Risk::Mutating);
+        assert_eq!(r("if [ -f Cargo.toml ]; then cargo build; fi"), Risk::Build);
+        assert_eq!(r("for f in *.log; do rm -rf \"$f\"; done"), Risk::High);
+        assert_eq!(r("$n = (Get-ChildItem).Count"), Risk::ReadOnly);
+        assert_eq!(r("$x = Remove-Item build -Recurse"), Risk::High);
+        assert_eq!(r("$f.Delete()"), Risk::Mutating);
+        assert_eq!(r("[IO.File]::WriteAllText('a', 'b')"), Risk::Mutating);
+        assert_eq!(r("@(Get-Process).Count"), Risk::ReadOnly);
+        assert_eq!(r("$env:FOO -eq 'bar'"), Risk::ReadOnly);
+        assert_eq!(r("$EDITOR notes.txt"), Risk::Mutating);
+        assert_eq!(r("foreach ($f in Get-ChildItem) { Get-Content $f }"), Risk::ReadOnly);
+        assert_eq!(r("Get-ChildItem | Where-Object { Remove-Item $_ -Recurse }"), Risk::High);
+        assert_eq!(r("Get-ChildItem | Where-Object { $_.Length -gt 1kb }"), Risk::ReadOnly);
+        assert_eq!(r("(cd sub && make)"), Risk::Build);
+        assert_eq!(r("echo {a,b}.txt"), Risk::ReadOnly);
     }
 
     #[test]
