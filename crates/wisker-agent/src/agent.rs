@@ -104,6 +104,81 @@ enum Gate {
     Abort,
 }
 
+/// Outcome of the approval gate for one command.
+#[derive(Debug, Clone)]
+pub struct Verdict {
+    pub decision: Decision,
+    /// `user`, `policy:<mode>`, `session-rule`.
+    pub by: String,
+    /// The command to run (differs from the proposal when the user edited it).
+    pub command: String,
+    pub reason: Option<String>,
+    /// Risk of the command that will actually run.
+    pub risk: Risk,
+    /// Risk of the original proposal (what the approval event records).
+    pub proposed_risk: Risk,
+    pub abort: bool,
+}
+
+impl Verdict {
+    pub fn event(&self, proposed: &str) -> Event {
+        Event::Approval {
+            command: proposed.to_string(),
+            risk: self.proposed_risk.as_str().into(),
+            decision: self.decision,
+            by: self.by.clone(),
+            reason: if self.abort { Some("aborted the session".into()) } else { self.reason.clone() },
+            edited: (self.decision == Decision::Edited).then(|| self.command.clone()),
+        }
+    }
+    pub fn author(&self) -> &'static str {
+        if self.by == "user" { "user" } else { "policy" }
+    }
+}
+
+/// The approval gate shared by the agent and the replay engine: session rules, then the
+/// risk policy, then the user (if interactive). Critical commands always reach the user.
+pub fn decide(ui: &mut dyn AgentUi, mode: ApprovalMode, interactive: bool, always: &mut Vec<String>, command: &str) -> Verdict {
+    let a = assess(command);
+    let head = wisker_predict::heads::head_of(command);
+    let v = |decision, by: String, cmd: &str, reason: Option<String>| Verdict {
+        decision,
+        by,
+        command: cmd.to_string(),
+        reason,
+        risk: a.risk,
+        proposed_risk: a.risk,
+        abort: false,
+    };
+    if a.risk != Risk::Critical && always.contains(&head) {
+        return v(Decision::Approved, "session-rule".into(), command, None);
+    }
+    if mode.auto_approves(a.risk) {
+        return v(Decision::Approved, format!("policy:{}", mode.as_str()), command, None);
+    }
+    if !interactive {
+        return v(Decision::Denied, format!("policy:{}", mode.as_str()), command, Some(format!("{} risk requires approval and no user is available", a.risk.as_str())));
+    }
+    match ui.approve(command, &a) {
+        Answer::Approve => v(Decision::Approved, "user".into(), command, None),
+        Answer::ApproveAlways => {
+            always.push(head.clone());
+            v(Decision::Approved, "user".into(), command, Some(format!("always allow `{head}` this session")))
+        }
+        Answer::Deny(why) => v(Decision::Denied, "user".into(), command, why),
+        Answer::Edit(new) => {
+            let mut out = v(Decision::Edited, "user".into(), &new, None);
+            out.risk = assess(&new).risk;
+            out
+        }
+        Answer::Abort => {
+            let mut out = v(Decision::Denied, "user".into(), command, None);
+            out.abort = true;
+            out
+        }
+    }
+}
+
 impl<'a> Agent<'a> {
     /// Begin a new agent session for `goal` in `cwd`.
     #[allow(clippy::too_many_arguments)]
@@ -245,44 +320,19 @@ impl<'a> Agent<'a> {
 
     /// Decide whether a command may run; records the approval decision.
     fn gate(&mut self, command: &str) -> Result<Gate> {
-        let a = assess(command);
-        let head = wisker_predict::heads::head_of(command);
-        let mode = self.opts.approval;
-        let (decision, by, final_cmd, reason): (Decision, String, String, Option<String>) = if a.risk != Risk::Critical && self.always.contains(&head) {
-            (Decision::Approved, "session-rule".into(), command.to_string(), None)
-        } else if mode.auto_approves(a.risk) {
-            (Decision::Approved, format!("policy:{}", mode.as_str()), command.to_string(), None)
-        } else if !self.opts.interactive {
-            (Decision::Denied, format!("policy:{}", mode.as_str()), command.to_string(), Some(format!("{} risk requires approval and no user is available", a.risk.as_str())))
-        } else {
-            match self.ui.approve(command, &a) {
-                Answer::Approve => (Decision::Approved, "user".into(), command.to_string(), None),
-                Answer::ApproveAlways => {
-                    self.always.push(head.clone());
-                    (Decision::Approved, "user".into(), command.to_string(), Some(format!("always allow `{head}` this session")))
-                }
-                Answer::Deny(why) => (Decision::Denied, "user".into(), command.to_string(), why),
-                Answer::Edit(new) => (Decision::Edited, "user".into(), new, None),
-                Answer::Abort => {
-                    let ev = Event::Approval { command: command.into(), risk: a.risk.as_str().into(), decision: Decision::Denied, by: "user".into(), reason: Some("aborted the session".into()), edited: None };
-                    self.record(ev, "user")?;
-                    return Ok(Gate::Abort);
-                }
-            }
-        };
-        let edited = (decision == Decision::Edited).then(|| final_cmd.clone());
-        let author = if by == "user" { "user".to_string() } else { "policy".to_string() };
-        self.record(Event::Approval { command: command.into(), risk: a.risk.as_str().into(), decision, by: by.clone(), reason, edited }, &author)?;
-        if decision == Decision::Denied {
+        let v = decide(self.ui, self.opts.approval, self.opts.interactive, &mut self.always, command);
+        self.record(v.event(command), v.author())?;
+        if v.abort {
+            return Ok(Gate::Abort);
+        }
+        if v.decision == Decision::Denied {
             return Ok(Gate::Skip);
         }
-        // Re-assess edits: the user may have changed the risk profile.
-        let risk = if decision == Decision::Edited { assess(&final_cmd).risk } else { a.risk };
-        if self.opts.checkpoints && risk >= Risk::Mutating {
-            self.checkpoint(&final_cmd);
+        if self.opts.checkpoints && v.risk >= Risk::Mutating {
+            self.checkpoint(&v.command);
         }
-        self.ui.on(UiEvent::Running { command: &final_cmd, risk, approved_by: &by });
-        Ok(Gate::Run(final_cmd))
+        self.ui.on(UiEvent::Running { command: &v.command, risk: v.risk, approved_by: &v.by });
+        Ok(Gate::Run(v.command))
     }
 
     fn checkpoint(&mut self, before: &str) {

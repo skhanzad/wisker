@@ -12,6 +12,6 @@ pub mod prompt;
 pub mod protocol;
 pub mod state;
 
-pub use agent::{Agent, AgentOptions, AgentUi, Answer, UiEvent, restore_checkpoint};
+pub use agent::{Agent, AgentOptions, AgentUi, Answer, UiEvent, Verdict, decide, restore_checkpoint};
 pub use backend::{Backend, LlmReply, LlmRequest, create as create_backend};
 pub use state::SessionState;
