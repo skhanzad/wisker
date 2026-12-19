@@ -90,8 +90,9 @@ fn build(spec: &ExecSpec<'_>, allow_direct: bool) -> (Command, bool) {
         };
     }
     if spec.io == Io::Tee {
-        // Output is piped but ends up on a terminal: ask tools to keep their colors.
-        for (k, v) in [("CLICOLOR_FORCE", "1"), ("FORCE_COLOR", "1"), ("CARGO_TERM_COLOR", "always")] {
+        // Output is piped but ends up on a terminal: ask tools to keep their colors and
+        // to stream instead of block-buffering.
+        for (k, v) in [("CLICOLOR_FORCE", "1"), ("FORCE_COLOR", "1"), ("CARGO_TERM_COLOR", "always"), ("PYTHONUNBUFFERED", "1")] {
             if std::env::var_os(k).is_none() {
                 cmd.env(k, v);
             }

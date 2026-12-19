@@ -21,7 +21,11 @@ wisker-replay.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 crossterm.workspace = true
 clap.workspace = true
 unicode-width.workspace = true
 ctrlc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
