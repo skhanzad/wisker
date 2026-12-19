@@ -917,6 +917,7 @@ name = "wisker-predict"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dirs",
  "regex",
  "serde",
  "serde_json",
