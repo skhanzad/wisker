@@ -30,7 +30,54 @@ wisker doctor                               # checks shell, git, backends, store
 wisker                                      # start the interactive terminal
 ```
 
-Inside the terminal, type commands as usual. Suggestions appear in gray:
+`wisker` splits the terminal vertically: your shell on the left, the agent on the right,
+side by side. The agent's prompt section has selectors for the provider, the reasoning
+effort and the approval mode.
+
+```
+╭ shell powershell ──────────────────────────────╮╭ agent s/261219-swh9e1 ─────────────────────────╮
+│~\src\app main ❯ cargo test                     ││❯ make the tests pass                           │
+│   Compiling app v0.3.0                         ││  session s/261219-swh9e1 · claude (default)    │
+│error[E0599]: no method named `parse_args`      ││  $ cargo test [build] (policy:safe)            │
+│✗ exit 101 · 4.2s                               ││  ✓ exit 0 · 3.9s                               │
+│  ↳ Ctrl+G lets the agent diagnose and fix this ││❯ verified All 48 tests pass.                   │
+│                                                ││────────────────────────────────────────────────│
+│                                                ││provider claude ●   effort high   approvals safe│
+│~\src\app main ❯ cargo test --workspace         ││❯ follow up, or Ctrl+N for a new task           │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
+ Ctrl+O agent · F2 provider · F3 effort · F4 approvals · F5 split · PgUp/PgDn scroll · F1 help · Ctrl+D quit
+```
+
+- **Shell pane.** Commands run in the background with their output streamed into the
+  pane, so you can talk to the agent while a build runs (`Ctrl+C` stops the command).
+  Programs that need the real terminal (editors, pagers, `ssh`, password prompts, or any
+  line starting with `!`) get the whole screen until they exit.
+- **Agent pane.** Type a goal and press `Enter`; the agent works on its own thread and
+  streams its plan, commands and results into the transcript. Follow-ups continue the same
+  session; `Ctrl+N` starts a new task. When it needs approval, the question appears in
+  this prompt section (`y`es, `n`o with a reason, `e`dit, `a`lways, `q`uit) and the pane
+  border turns yellow if you are typing in the shell.
+- **Selectors.** `F2` cycles the provider (`claude`, `codex`, `ollama`, `openai`, or the
+  configured spec; a green dot means it was found), `F3` the effort (`auto`, `low`,
+  `medium`, `high`, `xhigh`, `max`), `F4` the approval mode. Click a selector to cycle it,
+  or type `/provider ollama:qwen2.5-coder:7b`, `/model`, `/effort`, `/approve`, `/verify`,
+  `/new`, `/stop` in the agent prompt.
+
+| Key | Split layout |
+| --- | --- |
+| `Ctrl+O`, `F6`, click | switch pane |
+| `F2` / `F3` / `F4` | provider / effort / approvals |
+| `F5` | resize the split (35 / 45 / 55 / 65 %) |
+| `PgUp` / `PgDn`, `Shift+Up/Down`, wheel | scroll a pane |
+| `F1` | help |
+| `Ctrl+D` | quit (asks again while something is running) |
+
+`wisker --inline` (or `[ui] layout = "inline"`, or `WISKER_INLINE=1`) keeps the classic
+single-column terminal; it is also used when input or output is not a terminal. Mouse
+capture can be turned off with `[ui] mouse = false` if you prefer your terminal's native
+text selection (most terminals also select with `Shift`+drag while it is on).
+
+In either layout, type commands as usual. Suggestions appear in gray:
 
 ```
 ~/src/app main ❯ cargo t│est --workspace
@@ -86,7 +133,7 @@ when a verification command (yours via `--verify`, or the agent's) exits 0.
 | `openai[:model]` | any OpenAI-compatible server (llama.cpp, LM Studio, vLLM) |
 | `script:<file>` | canned replies, for tests, demos and CI |
 
-`--effort` (or `[agent] effort`) sets how hard the model
+`--effort` (or the agent pane's selector, or `[agent] effort`) sets how hard the model
 thinks. `auto` sends nothing and leaves it to the provider.
 
 | Backend | How effort is passed |
@@ -200,6 +247,11 @@ approval = "safe"         # paranoid | safe | auto | yolo
 effort = "auto"           # auto | low | medium | high | xhigh | max
 max_steps = 30
 checkpoints = true
+
+[ui]
+layout = "split"          # split (shell | agent, side by side) | inline
+split_percent = 55        # width of the shell pane
+mouse = true              # wheel scrolling, click to focus and to cycle selectors
 
 [record]
 manual_sessions = true    # version interactive commands too

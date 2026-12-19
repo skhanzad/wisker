@@ -20,6 +20,9 @@ pub struct Cli {
     /// Disable colors
     #[arg(long, global = true)]
     pub no_color: bool,
+    /// Use the single-column terminal instead of the split (shell | agent) layout
+    #[arg(long)]
+    pub inline: bool,
     #[command(subcommand)]
     pub command: Option<Command>,
 }

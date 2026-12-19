@@ -13,6 +13,7 @@ pub struct Config {
     pub predict: PredictConfig,
     pub record: RecordConfig,
     pub backends: BackendsConfig,
+    pub ui: UiConfig,
     /// Extra output-aware fix rules, appended to the built-in set.
     pub rules: Vec<RuleConfig>,
 }
@@ -76,6 +77,25 @@ impl Effort {
 impl std::fmt::Display for Effort {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiConfig {
+    /// `split`: the shell and the agent side by side (a vertical split), or `inline`:
+    /// the classic single-column terminal.
+    pub layout: String,
+    /// Width of the shell pane in the split layout, in percent of the window.
+    pub split_percent: u16,
+    /// Mouse wheel scrolling and click-to-focus in the split layout. Hold Shift while
+    /// dragging to select text.
+    pub mouse: bool,
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self { layout: "split".into(), split_percent: 55, mouse: true }
     }
 }
 
@@ -257,6 +277,7 @@ mod tests {
         let text = toml::to_string_pretty(&cfg).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.agent.backend, cfg.agent.backend);
+        assert_eq!(back.ui.layout, "split");
     }
 
     #[test]

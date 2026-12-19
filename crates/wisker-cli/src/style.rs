@@ -12,7 +12,10 @@ use wisker_store::SessionStatus;
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
 pub fn init(force_off: bool) {
-    let on = !force_off && std::env::var_os("NO_COLOR").is_none() && std::io::stdout().is_terminal() && ansi_ok();
+    // CLICOLOR_FORCE: the output is piped into something that renders colors (e.g. the
+    // split layout's shell pane running `:log`).
+    let forced = std::env::var_os("CLICOLOR_FORCE").is_some_and(|v| v != "0");
+    let on = !force_off && std::env::var_os("NO_COLOR").is_none() && (forced || std::io::stdout().is_terminal() && ansi_ok());
     ENABLED.store(on, Ordering::Relaxed);
 }
 

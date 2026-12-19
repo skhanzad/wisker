@@ -172,6 +172,11 @@ impl LineState {
         Self { buf: initial.to_string(), pos: initial.len(), ..Self::default() }
     }
 
+    /// Replace the text (cursor at the end), dropping suggestions and navigation state.
+    pub fn set(&mut self, text: &str) {
+        *self = Self::new(text);
+    }
+
     /// The suggestion shown after the cursor, if any.
     pub fn ghost(&self) -> Option<&Candidate> {
         if self.pos != self.buf.len() || self.hist.is_some() || self.buf.contains('\n') || self.search.is_some() {

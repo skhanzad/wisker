@@ -61,6 +61,11 @@ impl State {
         }
     }
 
+    /// Branch of the manual session, once one has been recorded.
+    pub fn manual_branch(&self) -> Option<&str> {
+        self.manual.as_ref().map(|r| r.branch.as_str())
+    }
+
     /// The goal Ctrl+G hands to the agent when nothing is typed: fix the last failure.
     /// Returns (goal, verification command).
     pub fn fix_last_failure_goal(&self) -> Option<(String, String)> {
@@ -356,6 +361,7 @@ pub fn interrupted_exit(code: Option<i32>) -> bool {
 
 /// What a finished command means for the user.
 pub struct Outcome {
+    pub interrupted: bool,
     pub failed: bool,
     /// A known fix for the failure: (command, rule name).
     pub fix: Option<(String, String)>,
@@ -387,7 +393,7 @@ pub fn after_command(app: &mut App, st: &mut State, cmd: &str, r: &ExecResult, i
     }
     st.last = Some(Last { cmd: cmd.to_string(), exit: r.exit_code, output: r.output.clone(), interrupted });
     st.project = detect_project(&st.cwd);
-    Outcome { failed, fix, warning }
+    Outcome { interrupted, failed, fix, warning }
 }
 
 /// Version manual commands as an `m/<id>` session (output tails included, redacted).

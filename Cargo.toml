@@ -28,6 +28,8 @@ blake3 = { version = "1.8", features = ["pure"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-decode"] }
 regex = "1"
 crossterm = "0.29"
+# Shares the crossterm above (one copy, one event reader).
+ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
 clap = { version = "4.6", features = ["derive"] }
 unicode-width = "0.2"
 dirs = "7"
