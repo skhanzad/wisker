@@ -215,9 +215,9 @@ entries):
 | learning | 1.4–1.6 M observations/s |
 | suggestion latency | p50 2.3 µs, p99 ~20 µs |
 | prediction model snapshot (156 KiB) | load ~2.4 ms |
-| recording to the store | ~9,200 events/s |
+| recording to the store | 9,200–10,700 events/s |
 | loading a 2,000-step workflow | 17.8 ms |
-| integrity check | ~48 MiB/s |
+| integrity check | 45–48 MiB/s |
 | spawning a simple command | 34 ms direct vs 286 ms through PowerShell |
 
 Simple commands are spawned directly instead of through a shell, which is where the last
