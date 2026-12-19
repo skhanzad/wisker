@@ -321,7 +321,7 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
             _ => (Risk::Mutating, "installs or changes dependencies"),
         },
         "python" | "python3" | "py" | "node" | "deno" | "ruby" | "perl" | "php" | "java" | "dotnet-script" | "pytest" | "jest" | "vitest" | "mocha" | "tsc" | "eslint" | "ruff" | "mypy" | "black" | "prettier" => {
-            if has("-m") && args.iter().any(|w| *w == "pip") && args.iter().any(|w| *w == "install" || *w == "uninstall") {
+            if has("-m") && args.contains(&"pip") && args.iter().any(|w| *w == "install" || *w == "uninstall") {
                 (Risk::Mutating, "installs Python packages")
             } else if (lower == "black" || lower == "prettier" || lower == "ruff") && (has("--write") || has("-w") || sub == "format" || has("--fix")) || lower == "black" && !has("--check") {
                 (Risk::Mutating, "rewrites source files")

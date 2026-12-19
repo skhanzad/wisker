@@ -120,7 +120,7 @@ impl SessionState {
                 self.backend = backend.clone();
                 self.verify = verify.clone();
                 self.recipe = *recipe;
-                self.env_desc = env.as_ref().and_then(|id| blob(id)).unwrap_or_default();
+                self.env_desc = env.as_ref().and_then(&mut *blob).unwrap_or_default();
                 self.status = SessionStatus::Running;
             }
             Event::Refinement { text } => {
@@ -154,7 +154,7 @@ impl SessionState {
                     command: command.clone(),
                     exit_code: *exit_code,
                     duration_ms: *duration_ms,
-                    output: output.as_ref().and_then(|id| blob(id)).unwrap_or_default(),
+                    output: output.as_ref().and_then(&mut *blob).unwrap_or_default(),
                     timed_out: *timed_out,
                     note: None,
                 });
@@ -164,7 +164,7 @@ impl SessionState {
                 command: command.clone(),
                 exit_code: *exit_code,
                 duration_ms: *duration_ms,
-                output: output.as_ref().and_then(|id| blob(id)).unwrap_or_default(),
+                output: output.as_ref().and_then(&mut *blob).unwrap_or_default(),
                 timed_out: false,
                 note: Some(if *passed { "verification passed".into() } else { "verification FAILED".into() }),
             }),

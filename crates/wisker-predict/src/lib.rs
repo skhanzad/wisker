@@ -26,10 +26,9 @@ pub use rules::{Fix, Rules};
 /// Should this command be learned at all? (privacy filters)
 pub fn should_learn(cmd: &str, cfg: &RecordConfig) -> bool {
     let t = cmd.trim();
-    !t.is_empty()
-        && cfg.learn
-        && !(cfg.ignore_space_prefixed && cmd.starts_with(' '))
-        && !(cfg.redact_secrets && wisker_core::privacy::looks_sensitive(t))
+    let private = cfg.ignore_space_prefixed && cmd.starts_with(' ');
+    let secret = cfg.redact_secrets && wisker_core::privacy::looks_sensitive(t);
+    !t.is_empty() && cfg.learn && !private && !secret
 }
 
 /// The model plus its persistence: snapshot + append-only history log.

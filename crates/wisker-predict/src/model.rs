@@ -239,10 +239,7 @@ impl Model {
     }
 
     pub fn stats(&self) -> ModelStats {
-        let mut weights = [(Source::Global, 0.0); LEARNED];
-        for i in 0..LEARNED {
-            weights[i] = (Source::ALL[i], self.weights[i]);
-        }
+        let weights: [(Source, f32); LEARNED] = std::array::from_fn(|i| (Source::ALL[i], self.weights[i]));
         ModelStats { commands: self.len(), trie_nodes: self.trie.node_count(), directories: self.dirs.len(), observations: self.observations, weights }
     }
 
@@ -580,8 +577,8 @@ impl Model {
                 continue; // nothing left to complete
             }
             let mut parts = [0f32; SRC_COUNT];
-            for i in 0..LEARNED {
-                parts[i] = self.weights[i] * c.comps[i];
+            for (p, (w, x)) in parts.iter_mut().zip(self.weights.iter().zip(&c.comps)).take(LEARNED) {
+                *p = w * x;
             }
             if let Some(gl) = gate_list.filter(|_| gate_max > 0.0) {
                 let head = match c.key {

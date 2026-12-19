@@ -276,7 +276,9 @@ pub fn program_stem(line: &str) -> String {
     base
 }
 
-static RESOLVE_CACHE: OnceLock<Mutex<(OsString, FxHashMap<String, Option<PathBuf>>)>> = OnceLock::new();
+/// (PATH value the cache was built for, program name -> resolved path).
+type ResolveCache = (OsString, FxHashMap<String, Option<PathBuf>>);
+static RESOLVE_CACHE: OnceLock<Mutex<ResolveCache>> = OnceLock::new();
 
 /// Locate an executable like `which`/`where`, honoring PATHEXT semantics on Windows.
 /// Results are cached per PATH value.
