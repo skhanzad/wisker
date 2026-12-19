@@ -1,4 +1,4 @@
-﻿//! wisker: a local-first, predictive, self-healing, auditable agentic terminal.
+//! wisker: a local-first, predictive, self-healing, auditable agentic terminal.
 
 mod app;
 mod bench;
@@ -8,6 +8,7 @@ mod console;
 mod editor;
 mod hooks;
 mod repl;
+mod session;
 mod style;
 mod ui;
 

@@ -1,10 +1,13 @@
-//! Line editor with inline predictions ("ghost text").
+//! Line editing with inline predictions ("ghost text").
 //!
-//! Every frame is composed into one buffer and written with a single syscall, starting
-//! from the prompt's first row, so redraws never flicker. Suggestions come from an
-//! [`Assist`]: synchronous statistical predictions on every edit (microseconds) and
-//! asynchronous SLM completions that arrive while the user pauses. A suggestion that
-//! is still consistent with what the user keeps typing stays put (type-through).
+//! [`LineState`] is the editing model: buffer, cursor, suggestions, history navigation,
+//! incremental search and every key binding. It never draws. Two front-ends drive it:
+//! [`Editor::read_line`] below (the inline terminal, which composes each frame into one
+//! buffer and writes it with a single syscall, so redraws never flicker) and the input
+//! boxes of the split layout. Suggestions come from an [`Assist`]: synchronous
+//! statistical predictions on every edit (microseconds) and asynchronous SLM completions
+//! that arrive while the user pauses. A suggestion that is still consistent with what
+//! the user keeps typing stays put (type-through).
 
 use std::io::{self, Write};
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
@@ -62,6 +65,25 @@ pub enum ReadResult {
     Eof,
 }
 
+/// What a key press did to the line.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Keep editing. `edited`: the text changed (restart the idle timer).
+    Continue { edited: bool },
+    /// Enter.
+    Submit(String),
+    /// Ctrl+G with the current text.
+    Agent(String),
+    /// Ctrl+C.
+    Interrupt,
+    /// Ctrl+D on an empty line.
+    Eof,
+    /// Ctrl+L.
+    ClearScreen,
+    /// Tab matched several paths: show them.
+    Completions(Vec<String>),
+}
+
 struct RawMode;
 
 impl RawMode {
@@ -90,7 +112,7 @@ impl Drop for RawMode {
 
 /// Advance a (row, col) position over `text` on a terminal `width` columns wide.
 /// `col == width` means the terminal is in its pending-wrap state.
-fn advance(mut row: usize, mut col: usize, text: &str, width: usize) -> (usize, usize) {
+pub fn advance(mut row: usize, mut col: usize, text: &str, width: usize) -> (usize, usize) {
     for ch in text.chars() {
         if ch == '\n' {
             row += 1;
@@ -110,7 +132,7 @@ fn advance(mut row: usize, mut col: usize, text: &str, width: usize) -> (usize, 
     (row, col)
 }
 
-fn settle((row, col): (usize, usize), width: usize) -> (usize, usize) {
+pub fn settle((row, col): (usize, usize), width: usize) -> (usize, usize) {
     if col >= width { (row + 1, 0) } else { (row, col) }
 }
 
@@ -130,91 +152,78 @@ struct Search {
     saved: String,
 }
 
-struct Line<'p> {
-    prompt: &'p str,
-    pw: usize,
-    buf: String,
-    pos: usize,
+/// The editing model of one input line (see the module docs).
+#[derive(Default)]
+pub struct LineState {
+    pub buf: String,
+    /// Cursor, a byte offset into `buf` on a char boundary.
+    pub pos: usize,
     cands: Vec<Candidate>,
     idx: usize,
     slm: Option<Candidate>,
-    /// Cursor row relative to the prompt's first row, as last rendered.
-    row: usize,
-    width: usize,
     hist: Option<usize>,
     hist_prefix: String,
     stash: String,
     search: Option<Search>,
 }
 
-impl Line<'_> {
-    fn ghost(&self) -> Option<&Candidate> {
-        if self.pos != self.buf.len() || self.hist.is_some() || self.buf.contains('\n') {
+impl LineState {
+    pub fn new(initial: &str) -> Self {
+        Self { buf: initial.to_string(), pos: initial.len(), ..Self::default() }
+    }
+
+    /// The suggestion shown after the cursor, if any.
+    pub fn ghost(&self) -> Option<&Candidate> {
+        if self.pos != self.buf.len() || self.hist.is_some() || self.buf.contains('\n') || self.search.is_some() {
             return None;
         }
         self.cands.get(self.idx).filter(|c| c.text.len() > self.buf.len() && c.text.starts_with(&self.buf))
     }
 
-    fn render(&mut self, out: &mut impl Write, ghost: bool) -> io::Result<()> {
-        let mut s = String::with_capacity(self.prompt.len() + self.buf.len() * 2 + 64);
-        if self.row > 0 {
-            s.push_str(&format!("\x1b[{}A", self.row));
-        }
-        s.push_str("\r\x1b[J");
-        let (text, cursor, prompt_owned);
-        let (prompt, pw) = match &self.search {
-            Some(se) => {
-                let label = format!("(search) {}: ", se.query);
-                let w = style::width(&label);
-                prompt_owned = style::gray(&label);
-                (prompt_owned.as_str(), w)
-            }
-            None => (self.prompt, self.pw),
-        };
-        let pend = if pw == 0 { (0, 0) } else { ((pw - 1) / self.width, (pw - 1) % self.width + 1) };
+    /// Sources worth naming next to the ghost text.
+    pub fn ghost_label(&self) -> Option<&'static str> {
+        self.ghost().map(|g| g.source).filter(|s| matches!(*s, "fix" | "recovery" | "slm"))
+    }
+
+    /// The incremental-search query, while searching.
+    pub fn search_query(&self) -> Option<&str> {
+        self.search.as_ref().map(|s| s.query.as_str())
+    }
+
+    /// The text to show and the cursor in it (search mode shows the current match).
+    pub fn shown(&self) -> (&str, usize) {
         match &self.search {
             Some(se) => {
-                text = se.hit.map(|_| self.buf.as_str()).unwrap_or("");
-                cursor = text.len();
+                let text = se.hit.map(|_| self.buf.as_str()).unwrap_or("");
+                (text, text.len())
             }
-            None => {
-                text = self.buf.as_str();
-                cursor = self.pos;
-            }
+            None => (self.buf.as_str(), self.pos),
         }
-        s.push_str(prompt);
-        push_text(&mut s, text);
-        let (mut r, mut c) = advance(pend.0, pend.1, text, self.width);
-        if ghost
-            && self.search.is_none()
-            && let Some(g) = self.ghost()
-        {
-            let suffix = &g.text[self.buf.len()..];
-            s.push_str(&style::gray(suffix));
-            (r, c) = advance(r, c, suffix, self.width);
-            if matches!(g.source, "fix" | "recovery" | "slm") {
-                let label = format!("  {} {}", style::sym_dot(), g.source);
-                s.push_str(&style::gray(&label));
-                (r, c) = advance(r, c, &label, self.width);
-            }
+    }
+
+    /// Is this a good moment for slower, asynchronous suggestions?
+    pub fn idle_ready(&self) -> bool {
+        self.search.is_none() && self.pos == self.buf.len() && self.hist.is_none()
+    }
+
+    /// Offer a late (asynchronous) suggestion; returns whether it is now shown.
+    pub fn offer(&mut self, c: Candidate) -> bool {
+        if self.search.is_some() || c.text.len() <= self.buf.len() || !c.text.starts_with(&self.buf) {
+            return false;
         }
-        if c >= self.width {
-            s.push_str("\r\n");
-            r += 1;
-            c = 0;
-        }
-        let _ = c;
-        let (cr, cc) = settle(advance(pend.0, pend.1, &text[..cursor], self.width), self.width);
-        if r > cr {
-            s.push_str(&format!("\x1b[{}A", r - cr));
-        }
-        s.push('\r');
-        if cc > 0 {
-            s.push_str(&format!("\x1b[{cc}C"));
-        }
-        self.row = cr;
-        out.write_all(s.as_bytes())?;
-        out.flush()
+        self.slm = Some(c.clone());
+        merge(&mut self.cands, c);
+        self.idx = 0;
+        true
+    }
+
+    pub fn paste(&mut self, text: &str, assist: &mut dyn Assist) {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
+        let text = text.trim_end_matches('\n');
+        self.search = None;
+        self.hist = None;
+        self.insert(text);
+        self.refresh(assist);
     }
 
     // ---- editing primitives --------------------------------------------------------
@@ -284,7 +293,7 @@ impl Line<'_> {
     }
 
     /// Recompute suggestions, keeping the shown one first while it still matches.
-    fn refresh(&mut self, assist: &mut dyn Assist) {
+    pub fn refresh(&mut self, assist: &mut dyn Assist) {
         let keep = self.cands.get(self.idx).filter(|c| c.text.len() > self.buf.len() && c.text.starts_with(&self.buf)).cloned();
         let mut v: Vec<Candidate> = Vec::with_capacity(8);
         if let Some(k) = keep {
@@ -306,7 +315,7 @@ impl Line<'_> {
         self.idx = 0;
     }
 
-    fn clear_suggestions(&mut self) {
+    pub fn clear_suggestions(&mut self) {
         self.cands.clear();
         self.idx = 0;
     }
@@ -359,6 +368,237 @@ impl Line<'_> {
             se.hit = None;
         }
     }
+
+    fn search_key(&mut self, key: KeyEvent, history: &[String]) -> SearchStep {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(se) = self.search.as_mut() else { return SearchStep::Accept };
+        match key.code {
+            KeyCode::Char('r') if ctrl => {
+                let before = se.hit.unwrap_or(history.len());
+                self.search_from(history, before);
+            }
+            KeyCode::Char('g' | 'c') if ctrl => {
+                self.buf = se.saved.clone();
+                self.pos = self.buf.len();
+                return SearchStep::Accept;
+            }
+            KeyCode::Esc => {
+                self.buf = se.saved.clone();
+                self.pos = self.buf.len();
+                return SearchStep::Accept;
+            }
+            KeyCode::Enter => return if se.hit.is_some() { SearchStep::Submit } else { SearchStep::Accept },
+            KeyCode::Backspace => {
+                se.query.pop();
+                self.search_from(history, history.len());
+            }
+            KeyCode::Char(c) if !ctrl => {
+                se.query.push(c);
+                self.search_from(history, history.len());
+            }
+            _ => return SearchStep::Accept,
+        }
+        SearchStep::Continue
+    }
+
+    /// Apply one key press. `history` is oldest first; `kill` is the kill ring (Ctrl+U/K/W
+    /// fill it, Ctrl+Y yanks it).
+    pub fn key(&mut self, key: KeyEvent, history: &[String], kill: &mut String, assist: &mut dyn Assist) -> Step {
+        if self.search.is_some() {
+            return match self.search_key(key, history) {
+                SearchStep::Continue => Step::Continue { edited: false },
+                SearchStep::Accept => {
+                    self.search = None;
+                    self.refresh(assist);
+                    Step::Continue { edited: false }
+                }
+                SearchStep::Submit => {
+                    self.search = None;
+                    Step::Submit(self.buf.clone())
+                }
+            };
+        }
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let mut edited = true;
+        match key.code {
+            // AltGr arrives as Ctrl+Alt on Windows: it is plain text.
+            KeyCode::Char(c) if ctrl && alt => self.insert(c.encode_utf8(&mut [0; 4])),
+            KeyCode::Char('c') if ctrl => return Step::Interrupt,
+            KeyCode::Char('d') if ctrl => {
+                if self.buf.is_empty() {
+                    return Step::Eof;
+                }
+                if self.pos < self.buf.len() {
+                    let n = self.next_boundary(self.pos);
+                    self.buf.replace_range(self.pos..n, "");
+                }
+            }
+            KeyCode::Char('g') if ctrl => return Step::Agent(self.buf.clone()),
+            KeyCode::Char('a') if ctrl => {
+                self.pos = 0;
+                edited = false;
+            }
+            KeyCode::Char('e') if ctrl => {
+                if !self.accept_ghost() {
+                    self.pos = self.buf.len();
+                    edited = false;
+                }
+            }
+            KeyCode::Char('f') if ctrl => {
+                if !self.accept_ghost() {
+                    self.pos = self.next_boundary(self.pos);
+                    edited = false;
+                }
+            }
+            KeyCode::Char('b') if ctrl => {
+                self.pos = self.prev_boundary(self.pos);
+                edited = false;
+            }
+            KeyCode::Char('u') if ctrl => {
+                *kill = self.buf[..self.pos].to_string();
+                self.buf.replace_range(..self.pos, "");
+                self.pos = 0;
+            }
+            KeyCode::Char('k') if ctrl => {
+                if self.pos < self.buf.len() {
+                    *kill = self.buf[self.pos..].to_string();
+                    self.buf.truncate(self.pos);
+                } else if let Some(g) = self.ghost().map(|g| g.text.clone()) {
+                    // Ctrl+K on a suggestion dismisses it.
+                    assist.reject(&g);
+                    self.cands.retain(|c| c.text != g);
+                    self.idx = 0;
+                    edited = false;
+                }
+            }
+            KeyCode::Char('w') if ctrl => {
+                let start = self.word_left(self.pos);
+                *kill = self.buf[start..self.pos].to_string();
+                self.buf.replace_range(start..self.pos, "");
+                self.pos = start;
+            }
+            KeyCode::Char('h') if ctrl => {
+                let start = self.prev_boundary(self.pos);
+                self.buf.replace_range(start..self.pos, "");
+                self.pos = start;
+            }
+            KeyCode::Char('y') if ctrl => {
+                let k = kill.clone();
+                self.insert(&k);
+            }
+            KeyCode::Char('l') if ctrl => return Step::ClearScreen,
+            KeyCode::Char('p') if ctrl => {
+                self.clear_suggestions();
+                self.hist_prev(history);
+                edited = false;
+            }
+            KeyCode::Char('n') if ctrl => {
+                self.clear_suggestions();
+                self.hist_next(history);
+                edited = false;
+            }
+            KeyCode::Char('r') if ctrl => {
+                self.clear_suggestions();
+                self.search = Some(Search { query: String::new(), hit: None, saved: self.buf.clone() });
+                return Step::Continue { edited: false };
+            }
+            KeyCode::Char('j' | 'm') if ctrl => return Step::Submit(self.buf.clone()),
+            KeyCode::Char('f') if alt => {
+                if !self.accept_word() {
+                    self.pos = self.word_right(self.pos);
+                    edited = false;
+                }
+            }
+            KeyCode::Char('b') if alt => {
+                self.pos = self.word_left(self.pos);
+                edited = false;
+            }
+            KeyCode::Char('d') if alt => {
+                let end = self.word_right(self.pos);
+                *kill = self.buf[self.pos..end].to_string();
+                self.buf.replace_range(self.pos..end, "");
+            }
+            KeyCode::Char(_) if ctrl || alt => edited = false,
+            KeyCode::Char(c) => self.insert(c.encode_utf8(&mut [0; 4])),
+            KeyCode::Enter => return Step::Submit(self.buf.clone()),
+            KeyCode::Tab => {
+                if !self.accept_ghost() {
+                    match complete_path(&self.buf, self.pos) {
+                        Completion::Replace(start, text) => {
+                            self.buf.replace_range(start..self.pos, &text);
+                            self.pos = start + text.len();
+                        }
+                        Completion::List(names) => return Step::Completions(names),
+                        Completion::None => edited = false,
+                    }
+                }
+            }
+            KeyCode::BackTab => {
+                if !self.cands.is_empty() {
+                    self.idx = (self.idx + 1) % self.cands.len();
+                }
+                edited = false;
+            }
+            KeyCode::Esc => {
+                if let Some(g) = self.ghost().map(|g| g.text.clone()) {
+                    assist.reject(&g);
+                    if self.slm.as_ref().is_some_and(|s| s.text == g) {
+                        self.slm = None;
+                    }
+                    self.cands.retain(|c| c.text != g);
+                    self.idx = 0;
+                }
+                edited = false;
+            }
+            KeyCode::Backspace => {
+                let start = if ctrl || alt { self.word_left(self.pos) } else { self.prev_boundary(self.pos) };
+                self.buf.replace_range(start..self.pos, "");
+                self.pos = start;
+            }
+            KeyCode::Delete => {
+                let end = if ctrl { self.word_right(self.pos) } else { self.next_boundary(self.pos) };
+                self.buf.replace_range(self.pos..end, "");
+            }
+            KeyCode::Left => {
+                self.pos = if ctrl || alt { self.word_left(self.pos) } else { self.prev_boundary(self.pos) };
+                edited = false;
+            }
+            KeyCode::Right => {
+                let accepted = if ctrl || alt { self.accept_word() } else { self.accept_ghost() };
+                if !accepted {
+                    self.pos = if ctrl || alt { self.word_right(self.pos) } else { self.next_boundary(self.pos) };
+                    edited = false;
+                }
+            }
+            KeyCode::Home => {
+                self.pos = 0;
+                edited = false;
+            }
+            KeyCode::End => {
+                if !self.accept_ghost() {
+                    self.pos = self.buf.len();
+                    edited = false;
+                }
+            }
+            KeyCode::Up => {
+                self.clear_suggestions();
+                self.hist_prev(history);
+                edited = false;
+            }
+            KeyCode::Down => {
+                self.clear_suggestions();
+                self.hist_next(history);
+                edited = false;
+            }
+            _ => edited = false,
+        }
+        if edited {
+            self.hist = None;
+            self.refresh(assist);
+        }
+        Step::Continue { edited }
+    }
 }
 
 fn merge(v: &mut Vec<Candidate>, c: Candidate) {
@@ -367,6 +607,66 @@ fn merge(v: &mut Vec<Candidate>, c: Candidate) {
         v.insert(0, c);
     } else {
         v.push(c);
+    }
+}
+
+/// The inline front-end's view of a line: where it sits on the terminal.
+struct Line<'p> {
+    prompt: &'p str,
+    pw: usize,
+    st: LineState,
+    /// Cursor row relative to the prompt's first row, as last rendered.
+    row: usize,
+    width: usize,
+}
+
+impl Line<'_> {
+    fn render(&mut self, out: &mut impl Write, ghost: bool) -> io::Result<()> {
+        let mut s = String::with_capacity(self.prompt.len() + self.st.buf.len() * 2 + 64);
+        if self.row > 0 {
+            s.push_str(&format!("\x1b[{}A", self.row));
+        }
+        s.push_str("\r\x1b[J");
+        let prompt_owned;
+        let (prompt, pw) = match self.st.search_query() {
+            Some(q) => {
+                let label = format!("(search) {q}: ");
+                let w = style::width(&label);
+                prompt_owned = style::gray(&label);
+                (prompt_owned.as_str(), w)
+            }
+            None => (self.prompt, self.pw),
+        };
+        let pend = if pw == 0 { (0, 0) } else { ((pw - 1) / self.width, (pw - 1) % self.width + 1) };
+        let (text, cursor) = self.st.shown();
+        s.push_str(prompt);
+        push_text(&mut s, text);
+        let (mut r, mut c) = advance(pend.0, pend.1, text, self.width);
+        if ghost && let Some(g) = self.st.ghost() {
+            let suffix = &g.text[self.st.buf.len()..];
+            s.push_str(&style::gray(suffix));
+            (r, c) = advance(r, c, suffix, self.width);
+            if let Some(source) = self.st.ghost_label() {
+                let label = format!("  {} {source}", style::sym_dot());
+                s.push_str(&style::gray(&label));
+                (r, c) = advance(r, c, &label, self.width);
+            }
+        }
+        if c >= self.width {
+            s.push_str("\r\n");
+            r += 1;
+        }
+        let (cr, cc) = settle(advance(pend.0, pend.1, &text[..cursor], self.width), self.width);
+        if r > cr {
+            s.push_str(&format!("\x1b[{}A", r - cr));
+        }
+        s.push('\r');
+        if cc > 0 {
+            s.push_str(&format!("\x1b[{cc}C"));
+        }
+        self.row = cr;
+        out.write_all(s.as_bytes())?;
+        out.flush()
     }
 }
 
@@ -382,17 +682,7 @@ impl Editor {
     }
 
     pub fn add_history(&mut self, line: &str) {
-        let line = line.trim_end();
-        if line.is_empty() || line.starts_with(' ') {
-            return;
-        }
-        if let Some(i) = self.history.iter().rposition(|h| h == line) {
-            self.history.remove(i);
-        }
-        self.history.push(line.to_string());
-        if self.history.len() > 5000 {
-            self.history.drain(..1000);
-        }
+        add_history(&mut self.history, line);
     }
 
     /// Read one line. `prompt` may contain ANSI styling; `prompt_width` is its display width.
@@ -406,22 +696,8 @@ impl Editor {
             out.write_all(format!("{}\r\n", style::gray(if style::fancy() { "⏎" } else { "%" })).as_bytes())?;
         }
         let width = terminal::size().map(|(w, _)| w as usize).unwrap_or(80).max(10);
-        let mut l = Line {
-            prompt,
-            pw: prompt_width,
-            buf: initial.to_string(),
-            pos: initial.len(),
-            cands: Vec::new(),
-            idx: 0,
-            slm: None,
-            row: 0,
-            width,
-            hist: None,
-            hist_prefix: String::new(),
-            stash: String::new(),
-            search: None,
-        };
-        l.refresh(assist);
+        let mut l = Line { prompt, pw: prompt_width, st: LineState::new(initial), row: 0, width };
+        l.st.refresh(assist);
         l.render(&mut out, true)?;
         let mut last_edit = Instant::now();
         let mut idle_fired = false;
@@ -438,18 +714,13 @@ impl Editor {
                     && last_edit.elapsed() >= d
                 {
                     idle_fired = true;
-                    if l.search.is_none() && l.pos == l.buf.len() && l.hist.is_none() {
-                        assist.idle(&l.buf);
+                    if l.st.idle_ready() {
+                        assist.idle(&l.st.buf);
                     }
                 }
-                if let Some(c) = assist.poll(&l.buf)
-                    && l.search.is_none()
-                    && c.text.len() > l.buf.len()
-                    && c.text.starts_with(&l.buf)
+                if let Some(c) = assist.poll(&l.st.buf)
+                    && l.st.offer(c)
                 {
-                    l.slm = Some(c.clone());
-                    merge(&mut l.cands, c);
-                    l.idx = 0;
                     l.render(&mut out, true)?;
                 }
                 continue;
@@ -457,12 +728,7 @@ impl Editor {
             let key = match event::read()? {
                 Event::Key(k) if k.kind != KeyEventKind::Release => k,
                 Event::Paste(text) => {
-                    let text = text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
-                    let text = text.trim_end_matches('\n');
-                    l.search = None;
-                    l.hist = None;
-                    l.insert(text);
-                    l.refresh(assist);
+                    l.st.paste(&text, assist);
                     last_edit = Instant::now();
                     idle_fired = false;
                     l.render(&mut out, true)?;
@@ -475,279 +741,70 @@ impl Editor {
                 }
                 _ => continue,
             };
-            if l.search.is_some() {
-                match self.search_key(&mut l, key) {
-                    SearchStep::Continue => {
-                        l.render(&mut out, false)?;
-                        continue;
+            match l.st.key(key, &self.history, &mut self.kill, assist) {
+                Step::Continue { edited } => {
+                    if edited {
+                        last_edit = Instant::now();
+                        idle_fired = false;
                     }
-                    SearchStep::Accept => {
-                        l.search = None;
-                        l.refresh(assist);
-                        l.render(&mut out, true)?;
-                        continue;
-                    }
-                    SearchStep::Submit => {
-                        l.search = None;
-                        let text = l.buf.clone();
-                        return self.finish(&mut l, &mut out, ReadResult::Line(text));
-                    }
+                    l.render(&mut out, true)?;
                 }
-            }
-            let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-            let alt = key.modifiers.contains(KeyModifiers::ALT);
-            let mut edited = true;
-            match key.code {
-                // AltGr arrives as Ctrl+Alt on Windows: it is plain text.
-                KeyCode::Char(c) if ctrl && alt => l.insert(c.encode_utf8(&mut [0; 4])),
-                KeyCode::Char('c') if ctrl => {
-                    l.clear_suggestions();
+                Step::Submit(text) => return finish(&mut l, &mut out, ReadResult::Line(text)),
+                Step::Agent(text) => return finish(&mut l, &mut out, ReadResult::Agent(text)),
+                Step::Interrupt => {
+                    l.st.clear_suggestions();
                     l.render(&mut out, false)?;
                     out.write_all(format!("{}\r\n", style::gray("^C")).as_bytes())?;
                     out.flush()?;
                     return Ok(ReadResult::Interrupted);
                 }
-                KeyCode::Char('d') if ctrl => {
-                    if l.buf.is_empty() {
-                        out.write_all(b"\r\n")?;
-                        out.flush()?;
-                        return Ok(ReadResult::Eof);
-                    }
-                    if l.pos < l.buf.len() {
-                        let n = l.next_boundary(l.pos);
-                        l.buf.replace_range(l.pos..n, "");
-                    }
+                Step::Eof => {
+                    out.write_all(b"\r\n")?;
+                    out.flush()?;
+                    return Ok(ReadResult::Eof);
                 }
-                KeyCode::Char('g') if ctrl => {
-                    let text = l.buf.clone();
-                    return self.finish(&mut l, &mut out, ReadResult::Agent(text));
-                }
-                KeyCode::Char('a') if ctrl => {
-                    l.pos = 0;
-                    edited = false;
-                }
-                KeyCode::Char('e') if ctrl => {
-                    if !l.accept_ghost() {
-                        l.pos = l.buf.len();
-                        edited = false;
-                    }
-                }
-                KeyCode::Char('f') if ctrl => {
-                    if !l.accept_ghost() {
-                        l.pos = l.next_boundary(l.pos);
-                        edited = false;
-                    }
-                }
-                KeyCode::Char('b') if ctrl => {
-                    l.pos = l.prev_boundary(l.pos);
-                    edited = false;
-                }
-                KeyCode::Char('u') if ctrl => {
-                    self.kill = l.buf[..l.pos].to_string();
-                    l.buf.replace_range(..l.pos, "");
-                    l.pos = 0;
-                }
-                KeyCode::Char('k') if ctrl => {
-                    if l.pos < l.buf.len() {
-                        self.kill = l.buf[l.pos..].to_string();
-                        l.buf.truncate(l.pos);
-                    } else if let Some(g) = l.ghost().map(|g| g.text.clone()) {
-                        // Ctrl+K on a suggestion dismisses it.
-                        assist.reject(&g);
-                        l.cands.retain(|c| c.text != g);
-                        l.idx = 0;
-                        edited = false;
-                    }
-                }
-                KeyCode::Char('w') if ctrl => {
-                    let start = l.word_left(l.pos);
-                    self.kill = l.buf[start..l.pos].to_string();
-                    l.buf.replace_range(start..l.pos, "");
-                    l.pos = start;
-                }
-                KeyCode::Char('h') if ctrl => {
-                    let start = l.prev_boundary(l.pos);
-                    l.buf.replace_range(start..l.pos, "");
-                    l.pos = start;
-                }
-                KeyCode::Char('y') if ctrl => {
-                    let k = self.kill.clone();
-                    l.insert(&k);
-                }
-                KeyCode::Char('l') if ctrl => {
+                Step::ClearScreen => {
                     out.write_all(b"\x1b[2J\x1b[3J\x1b[H")?;
                     l.row = 0;
-                    edited = false;
+                    l.render(&mut out, true)?;
                 }
-                KeyCode::Char('p') if ctrl => {
-                    l.clear_suggestions();
-                    l.hist_prev(&self.history);
-                    edited = false;
-                }
-                KeyCode::Char('n') if ctrl => {
-                    l.clear_suggestions();
-                    l.hist_next(&self.history);
-                    edited = false;
-                }
-                KeyCode::Char('r') if ctrl => {
-                    l.clear_suggestions();
-                    l.search = Some(Search { query: String::new(), hit: None, saved: l.buf.clone() });
+                Step::Completions(names) => {
                     l.render(&mut out, false)?;
-                    continue;
-                }
-                KeyCode::Char('j' | 'm') if ctrl => return self.submit(&mut l, &mut out),
-                KeyCode::Char('f') if alt => {
-                    if !l.accept_word() {
-                        l.pos = l.word_right(l.pos);
-                        edited = false;
+                    let mut s = String::from("\r\n");
+                    for row in column_rows(&names, l.width) {
+                        s.push_str(&row);
+                        s.push_str("\r\n");
                     }
+                    out.write_all(s.as_bytes())?;
+                    l.row = 0;
+                    l.render(&mut out, true)?;
                 }
-                KeyCode::Char('b') if alt => {
-                    l.pos = l.word_left(l.pos);
-                    edited = false;
-                }
-                KeyCode::Char('d') if alt => {
-                    let end = l.word_right(l.pos);
-                    self.kill = l.buf[l.pos..end].to_string();
-                    l.buf.replace_range(l.pos..end, "");
-                }
-                KeyCode::Char(_) if ctrl || alt => edited = false,
-                KeyCode::Char(c) => l.insert(c.encode_utf8(&mut [0; 4])),
-                KeyCode::Enter => return self.submit(&mut l, &mut out),
-                KeyCode::Tab => {
-                    if !l.accept_ghost() {
-                        match complete_path(&l.buf, l.pos) {
-                            Completion::Replace(start, text) => {
-                                l.buf.replace_range(start..l.pos, &text);
-                                l.pos = start + text.len();
-                            }
-                            Completion::List(names) => {
-                                l.render(&mut out, false)?;
-                                let mut s = String::from("\r\n");
-                                s.push_str(&columns(&names, l.width));
-                                out.write_all(s.as_bytes())?;
-                                l.row = 0;
-                                edited = false;
-                            }
-                            Completion::None => edited = false,
-                        }
-                    }
-                }
-                KeyCode::BackTab => {
-                    if !l.cands.is_empty() {
-                        l.idx = (l.idx + 1) % l.cands.len();
-                    }
-                    edited = false;
-                }
-                KeyCode::Esc => {
-                    if let Some(g) = l.ghost().map(|g| g.text.clone()) {
-                        assist.reject(&g);
-                        if l.slm.as_ref().is_some_and(|s| s.text == g) {
-                            l.slm = None;
-                        }
-                        l.cands.retain(|c| c.text != g);
-                        l.idx = 0;
-                    }
-                    edited = false;
-                }
-                KeyCode::Backspace => {
-                    let start = if ctrl || alt { l.word_left(l.pos) } else { l.prev_boundary(l.pos) };
-                    l.buf.replace_range(start..l.pos, "");
-                    l.pos = start;
-                }
-                KeyCode::Delete => {
-                    let end = if ctrl { l.word_right(l.pos) } else { l.next_boundary(l.pos) };
-                    l.buf.replace_range(l.pos..end, "");
-                }
-                KeyCode::Left => {
-                    l.pos = if ctrl || alt { l.word_left(l.pos) } else { l.prev_boundary(l.pos) };
-                    edited = false;
-                }
-                KeyCode::Right => {
-                    let accepted = if ctrl || alt { l.accept_word() } else { l.accept_ghost() };
-                    if !accepted {
-                        l.pos = if ctrl || alt { l.word_right(l.pos) } else { l.next_boundary(l.pos) };
-                        edited = false;
-                    }
-                }
-                KeyCode::Home => {
-                    l.pos = 0;
-                    edited = false;
-                }
-                KeyCode::End => {
-                    if !l.accept_ghost() {
-                        l.pos = l.buf.len();
-                        edited = false;
-                    }
-                }
-                KeyCode::Up => {
-                    l.clear_suggestions();
-                    l.hist_prev(&self.history);
-                    edited = false;
-                }
-                KeyCode::Down => {
-                    l.clear_suggestions();
-                    l.hist_next(&self.history);
-                    edited = false;
-                }
-                _ => edited = false,
             }
-            if edited {
-                l.hist = None;
-                l.refresh(assist);
-                last_edit = Instant::now();
-                idle_fired = false;
-            }
-            l.render(&mut out, true)?;
         }
     }
+}
 
-    fn submit(&mut self, l: &mut Line<'_>, out: &mut impl Write) -> io::Result<ReadResult> {
-        let text = l.buf.clone();
-        self.finish(l, out, ReadResult::Line(text))
+fn finish(l: &mut Line<'_>, out: &mut impl Write, result: ReadResult) -> io::Result<ReadResult> {
+    l.st.clear_suggestions();
+    l.st.pos = l.st.buf.len();
+    l.render(out, false)?;
+    out.write_all(b"\r\n")?;
+    out.flush()?;
+    Ok(result)
+}
+
+/// Append `line` to a history list (most recent last, deduplicated, bounded).
+pub fn add_history(history: &mut Vec<String>, line: &str) {
+    let line = line.trim_end();
+    if line.is_empty() || line.starts_with(' ') {
+        return;
     }
-
-    fn finish(&mut self, l: &mut Line<'_>, out: &mut impl Write, result: ReadResult) -> io::Result<ReadResult> {
-        l.clear_suggestions();
-        l.pos = l.buf.len();
-        l.render(out, false)?;
-        out.write_all(b"\r\n")?;
-        out.flush()?;
-        Ok(result)
+    if let Some(i) = history.iter().rposition(|h| h == line) {
+        history.remove(i);
     }
-
-    fn search_key(&mut self, l: &mut Line<'_>, key: KeyEvent) -> SearchStep {
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let Some(se) = l.search.as_mut() else { return SearchStep::Accept };
-        match key.code {
-            KeyCode::Char('r') if ctrl => {
-                let before = se.hit.unwrap_or(self.history.len());
-                l.search_from(&self.history, before);
-            }
-            KeyCode::Char('g' | 'c') if ctrl => {
-                l.buf = se.saved.clone();
-                l.pos = l.buf.len();
-                return SearchStep::Accept;
-            }
-            KeyCode::Esc => {
-                l.buf = se.saved.clone();
-                l.pos = l.buf.len();
-                return SearchStep::Accept;
-            }
-            KeyCode::Enter => return if se.hit.is_some() { SearchStep::Submit } else { SearchStep::Accept },
-            KeyCode::Backspace => {
-                se.query.pop();
-                let n = self.history.len();
-                l.search_from(&self.history, n);
-            }
-            KeyCode::Char(c) if !ctrl => {
-                se.query.push(c);
-                let n = self.history.len();
-                l.search_from(&self.history, n);
-            }
-            _ => return SearchStep::Accept,
-        }
-        SearchStep::Continue
+    history.push(line.to_string());
+    if history.len() > 5000 {
+        history.drain(..1000);
     }
 }
 
@@ -858,19 +915,23 @@ fn complete_path(buf: &str, pos: usize) -> Completion {
     Completion::List(hits.into_iter().take(120).map(|(n, d)| if d { format!("{n}{sep}") } else { n }).collect())
 }
 
-fn columns(names: &[String], width: usize) -> String {
+/// Lay `names` out in columns for a `width`-column display, one string per row.
+pub fn column_rows(names: &[String], width: usize) -> Vec<String> {
     let colw = names.iter().map(|n| style::width(n)).max().unwrap_or(1) + 2;
     let per_row = (width / colw).max(1);
-    let mut s = String::new();
-    for (i, n) in names.iter().enumerate() {
-        s.push_str(n);
-        if (i + 1) % per_row == 0 || i + 1 == names.len() {
-            s.push_str("\r\n");
-        } else {
-            s.push_str(&" ".repeat(colw - style::width(n)));
-        }
-    }
-    s
+    names
+        .chunks(per_row)
+        .map(|chunk| {
+            let mut row = String::new();
+            for (i, n) in chunk.iter().enumerate() {
+                row.push_str(n);
+                if i + 1 < chunk.len() {
+                    row.push_str(&" ".repeat(colw - style::width(n)));
+                }
+            }
+            row
+        })
+        .collect()
 }
 
 /// Read a single key press (raw mode only for the duration).
@@ -915,22 +976,15 @@ mod tests {
         assert_eq!(word_start("", 0), 0);
     }
 
-    fn line(buf: &str) -> Line<'static> {
-        Line {
-            prompt: "",
-            pw: 0,
-            buf: buf.into(),
-            pos: buf.len(),
-            cands: vec![Candidate { text: "git commit -m wip".into(), source: "history", score: 1.0 }],
-            idx: 0,
-            slm: None,
-            row: 0,
-            width: 80,
-            hist: None,
-            hist_prefix: String::new(),
-            stash: String::new(),
-            search: None,
-        }
+    fn line(buf: &str) -> LineState {
+        let mut l = LineState::new(buf);
+        l.cands = vec![Candidate { text: "git commit -m wip".into(), source: "history", score: 1.0 }];
+        l
+    }
+
+    fn press(l: &mut LineState, code: KeyCode, mods: KeyModifiers) -> Step {
+        let mut kill = String::new();
+        l.key(KeyEvent::new(code, mods), &[], &mut kill, &mut NoAssist)
     }
 
     #[test]
@@ -943,6 +997,21 @@ mod tests {
         assert!(l.accept_ghost());
         assert_eq!(l.buf, "git commit -m wip");
         assert!(l.ghost().is_none());
+    }
+
+    #[test]
+    fn keys_edit_submit_and_hand_off() {
+        let mut l = line("git");
+        assert_eq!(press(&mut l, KeyCode::Tab, KeyModifiers::NONE), Step::Continue { edited: true });
+        assert_eq!(l.buf, "git commit -m wip");
+        assert_eq!(press(&mut l, KeyCode::Backspace, KeyModifiers::CONTROL), Step::Continue { edited: true });
+        assert_eq!(l.buf, "git commit -m ");
+        assert_eq!(press(&mut l, KeyCode::Char('x'), KeyModifiers::NONE), Step::Continue { edited: true });
+        assert_eq!(press(&mut l, KeyCode::Enter, KeyModifiers::NONE), Step::Submit("git commit -m x".into()));
+        assert_eq!(press(&mut l, KeyCode::Char('g'), KeyModifiers::CONTROL), Step::Agent("git commit -m x".into()));
+        assert_eq!(press(&mut l, KeyCode::Char('c'), KeyModifiers::CONTROL), Step::Interrupt);
+        let mut empty = LineState::default();
+        assert_eq!(press(&mut empty, KeyCode::Char('d'), KeyModifiers::CONTROL), Step::Eof);
     }
 
     #[test]
@@ -969,6 +1038,13 @@ mod tests {
         let mut v = vec![Candidate { text: "a".into(), source: "history", score: 0.1 }];
         merge(&mut v, Candidate { text: "b".into(), source: "slm", score: 0.35 });
         assert_eq!(v[0].text, "b");
+    }
+
+    #[test]
+    fn columns_fill_rows() {
+        let names: Vec<String> = ["alpha", "beta", "gamma", "delta"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(column_rows(&names, 14), vec!["alpha  beta", "gamma  delta"]);
+        assert_eq!(column_rows(&names, 3).len(), 4);
     }
 
     #[test]
