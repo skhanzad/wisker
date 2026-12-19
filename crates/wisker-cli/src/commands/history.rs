@@ -161,12 +161,15 @@ pub fn show(app: &mut App, rev: &str, json: bool, full: bool) -> Result<i32> {
     println!("    {}", colored_summary(&e.event));
     println!();
     match &e.event {
-        Event::SessionStart { goal, cwd, os, shell, backend, model, verify, recipe, env, forked_from, .. } => {
+        Event::SessionStart { goal, cwd, os, shell, backend, model, effort, verify, recipe, env, forked_from, .. } => {
             print_kv("goal", goal);
             print_kv("cwd", cwd);
             print_kv("platform", format!("{os} / {shell}"));
             if let Some(b) = backend {
                 print_kv("backend", format!("{b} ({})", model.clone().unwrap_or_default()));
+            }
+            if let Some(e) = effort {
+                print_kv("effort", e);
             }
             if let Some(v) = verify {
                 print_kv("verify", v);

@@ -96,13 +96,15 @@ impl AgentUi for ConsoleUi {
     fn on(&mut self, ev: UiEvent<'_>) {
         self.spinner = None;
         match ev {
-            UiEvent::Started { session, branch, backend, model, goal, resumed } => {
+            UiEvent::Started { session, branch, backend, model, effort, goal, resumed } => {
                 let verb = if resumed { "resuming" } else { "starting" };
+                let d = style::sym_dot();
+                let effort = if effort == wisker_core::Effort::Auto { String::new() } else { format!(" {d} effort {effort}") };
                 eprintln!(
                     "{} {} {}",
                     magenta(style::sym_arrow()),
                     bold(format!("{verb} {branch}")),
-                    gray(format!("{} {backend} ({model}) {} session {session}", style::sym_dot(), style::sym_dot())),
+                    gray(format!("{d} {backend} ({model}){effort} {d} session {session}")),
                 );
                 eprintln!("  {} {}", gray("goal:"), wisker_core::text::one_line(goal, 300));
             }

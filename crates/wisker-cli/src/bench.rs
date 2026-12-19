@@ -135,6 +135,7 @@ pub fn run(app: &mut App, n: usize) -> Result<i32> {
             shell: "sh".into(),
             backend: None,
             model: None,
+            effort: None,
             verify: None,
             recipe: None,
             env: None,

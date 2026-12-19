@@ -15,5 +15,5 @@ pub mod shell;
 pub mod text;
 pub mod time;
 
-pub use config::Config;
+pub use config::{Config, Effort};
 pub use paths::Paths;

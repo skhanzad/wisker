@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use wisker_core::config::Config;
+use wisker_core::config::{Config, Effort};
 use wisker_core::paths::Paths;
 
 pub use claude::ClaudeCode;
@@ -44,11 +44,16 @@ pub trait Backend: Send {
     fn complete(&mut self, req: &LlmRequest<'_>, cancel: &AtomicBool) -> Result<LlmReply>;
     /// Is the backend usable? Returns a human description (version, endpoint...).
     fn check(&self) -> Result<String>;
+    /// Reasoning effort this backend asks its model for.
+    fn effort(&self) -> Effort {
+        Effort::Auto
+    }
 }
 
 /// Build a backend from a spec: `claude`, `codex`, `ollama[:model]`, `openai[:model]`,
-/// `script:<path>`. `model` overrides the configured model.
-pub fn create(spec: &str, cfg: &Config, paths: &Paths, model: Option<&str>) -> Result<Box<dyn Backend>> {
+/// `script:<path>`. `model` overrides the configured model; `effort` is passed to the
+/// provider in its own terms (`auto` leaves the provider's default).
+pub fn create(spec: &str, cfg: &Config, paths: &Paths, model: Option<&str>, effort: Effort) -> Result<Box<dyn Backend>> {
     let (kind, arg) = match spec.split_once(':') {
         Some((k, a)) => (k, Some(a)),
         None => (spec, None),
@@ -56,13 +61,18 @@ pub fn create(spec: &str, cfg: &Config, paths: &Paths, model: Option<&str>) -> R
     let pick = |configured: &Option<String>| model.map(str::to_string).or_else(|| arg.map(str::to_string)).or_else(|| configured.clone());
     Ok(match kind {
         "claude" | "claude-code" => {
-            Box::new(ClaudeCode::new(&cfg.backends.claude, pick(&cfg.backends.claude.model).or(cfg.agent.model.clone())))
+            Box::new(ClaudeCode::new(&cfg.backends.claude, pick(&cfg.backends.claude.model).or(cfg.agent.model.clone()), effort))
         }
-        "codex" | "chatgpt" => {
-            Box::new(CodexCli::new(&cfg.backends.codex, pick(&cfg.backends.codex.model).or(cfg.agent.model.clone()), paths.tmp_dir()))
+        "codex" | "chatgpt" => Box::new(CodexCli::new(
+            &cfg.backends.codex,
+            pick(&cfg.backends.codex.model).or(cfg.agent.model.clone()),
+            effort,
+            paths.tmp_dir(),
+        )),
+        "ollama" => Box::new(OllamaChat::new(&cfg.backends.ollama, pick(&cfg.backends.ollama.model), effort)),
+        "openai" | "local" | "llamacpp" | "lmstudio" => {
+            Box::new(OpenAiChat::new(&cfg.backends.openai, pick(&cfg.backends.openai.model), effort))
         }
-        "ollama" => Box::new(OllamaChat::new(&cfg.backends.ollama, pick(&cfg.backends.ollama.model))),
-        "openai" | "local" | "llamacpp" | "lmstudio" => Box::new(OpenAiChat::new(&cfg.backends.openai, pick(&cfg.backends.openai.model))),
         "script" => Box::new(Scripted::from_file(Path::new(arg.ok_or_else(|| anyhow!("script backend needs a path: script:<file>"))?))?),
         other => bail!("unknown backend {other:?} (expected claude, codex, ollama, openai or script:<file>)"),
     })

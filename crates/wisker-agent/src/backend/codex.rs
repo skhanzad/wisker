@@ -7,24 +7,37 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use super::{Backend, LlmReply, LlmRequest, resolve, run_cli};
-use wisker_core::config::CliBackendConfig;
+use wisker_core::config::{CliBackendConfig, Effort};
 
 pub struct CodexCli {
     bin: Option<String>,
     model: Option<String>,
+    effort: Effort,
     extra: Vec<String>,
     timeout: Duration,
     tmp: PathBuf,
 }
 
 impl CodexCli {
-    pub fn new(cfg: &CliBackendConfig, model: Option<String>, tmp: PathBuf) -> Self {
+    pub fn new(cfg: &CliBackendConfig, model: Option<String>, effort: Effort, tmp: PathBuf) -> Self {
         Self {
             bin: cfg.bin.clone(),
             model,
+            effort,
             extra: cfg.extra_args.clone(),
             timeout: Duration::from_secs(cfg.timeout_secs.unwrap_or(900)),
             tmp,
+        }
+    }
+
+    /// Codex's `model_reasoning_effort` stops at `xhigh`.
+    fn reasoning_effort(&self) -> Option<&'static str> {
+        match self.effort {
+            Effort::Auto => None,
+            Effort::Low => Some("low"),
+            Effort::Medium => Some("medium"),
+            Effort::High => Some("high"),
+            Effort::Xhigh | Effort::Max => Some("xhigh"),
         }
     }
 }
@@ -70,6 +83,10 @@ impl Backend for CodexCli {
             args.push("-m".into());
             args.push(m.clone());
         }
+        if let Some(level) = self.reasoning_effort() {
+            args.push("-c".into());
+            args.push(format!("model_reasoning_effort={level}"));
+        }
         args.extend(self.extra.iter().cloned());
         args.push("-".into());
         let input = format!(
@@ -94,5 +111,22 @@ impl Backend for CodexCli {
         let never = AtomicBool::new(false);
         let (out, _, _) = run_cli(&bin, &["--version".into()], "", &std::env::temp_dir(), Duration::from_secs(20), &never)?;
         Ok(format!("{} ({})", out.trim(), bin.display()))
+    }
+
+    fn effort(&self) -> Effort {
+        self.effort
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effort_maps_onto_codex_levels() {
+        let codex = |e| CodexCli::new(&CliBackendConfig::default(), None, e, std::env::temp_dir());
+        assert_eq!(codex(Effort::Auto).reasoning_effort(), None);
+        assert_eq!(codex(Effort::Medium).reasoning_effort(), Some("medium"));
+        assert_eq!(codex(Effort::Max).reasoning_effort(), Some("xhigh"));
     }
 }

@@ -129,13 +129,14 @@ pub fn resume(app: &mut App, rev: &str, refine: Option<String>, fork: Option<Str
     if plain_replay {
         let branch = branch.expect("plain replay has a branch");
         let ropts = wisker_replay::ReplayOptions { agent: opts, adapt: false };
+        let effort = app.effort(flags);
         let (cfg, paths, spec, model) = (
             app.cfg.clone(),
             app.paths.clone(),
             flags.backend.clone().unwrap_or_else(|| app.cfg.agent.backend.clone()),
             flags.model.clone(),
         );
-        let mut factory = move || wisker_agent::create_backend(&spec, &cfg, &paths, model.as_deref());
+        let mut factory = move || wisker_agent::create_backend(&spec, &cfg, &paths, model.as_deref(), effort);
         let interrupt = app.arm_interrupt();
         let report = wisker_replay::engine::resume(app.store()?, &branch, &mut ui, shell, &ropts, interrupt, &mut factory)?;
         app.reset_interrupt();

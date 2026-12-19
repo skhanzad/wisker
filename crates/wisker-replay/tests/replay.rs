@@ -72,6 +72,7 @@ fn extract_parameterize_replay_and_resume() {
         shell: "test".into(),
         backend: None,
         model: None,
+        effort: None,
         verify: None,
         recipe: None,
         env: None,

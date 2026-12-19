@@ -57,7 +57,8 @@ pub fn replay(app: &mut App, target: &str, params: &[String], adapt: bool, dry_r
     let shell = app.shell.clone();
     let (cfg, paths, model) = (app.cfg.clone(), app.paths.clone(), flags.model.clone());
     let spec = flags.backend.clone().unwrap_or_else(|| cfg.agent.backend.clone());
-    let mut factory = move || wisker_agent::create_backend(&spec, &cfg, &paths, model.as_deref());
+    let effort = app.effort(flags);
+    let mut factory = move || wisker_agent::create_backend(&spec, &cfg, &paths, model.as_deref(), effort);
     let interrupt = app.arm_interrupt();
     let report = wisker_replay::replay(app.store()?, &recipe, &params, cwd, shell, &mut ui, &opts, interrupt, &mut factory)?;
     app.reset_interrupt();

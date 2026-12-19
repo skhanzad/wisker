@@ -657,6 +657,7 @@ fn record_manual(
                 shell: shell_name.clone(),
                 backend: None,
                 model: None,
+                effort: None,
                 verify: None,
                 recipe: None,
                 env: Some(env),

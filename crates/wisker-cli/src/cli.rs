@@ -24,6 +24,10 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+fn parse_effort(s: &str) -> Result<wisker_core::Effort, String> {
+    wisker_core::Effort::parse(s).ok_or_else(|| format!("unknown effort {s:?} (expected auto, low, medium, high, xhigh or max)"))
+}
+
 #[derive(Args, Debug, Clone, Default)]
 pub struct AgentFlags {
     /// Planning backend: claude, codex, ollama[:model], openai[:model] or script:<file>
@@ -32,6 +36,9 @@ pub struct AgentFlags {
     /// Model override for the backend
     #[arg(short, long)]
     pub model: Option<String>,
+    /// Reasoning effort: auto, low, medium, high, xhigh or max
+    #[arg(long, value_name = "LEVEL", value_parser = parse_effort)]
+    pub effort: Option<wisker_core::Effort>,
     /// Approval mode: paranoid, safe, auto or yolo (critical commands always ask)
     #[arg(long, value_name = "MODE")]
     pub approve: Option<String>,

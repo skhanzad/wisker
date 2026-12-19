@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use wisker_agent::{AgentOptions, Backend, create_backend};
 use wisker_core::shell::Shell;
-use wisker_core::{Config, Paths};
+use wisker_core::{Config, Effort, Paths};
 use wisker_exec::ApprovalMode;
 use wisker_predict::{HistoryRecord, Predictor};
 use wisker_store::Store;
@@ -98,7 +98,11 @@ impl App {
 
     pub fn backend(&self, f: &AgentFlags) -> Result<Box<dyn Backend>> {
         let spec = f.backend.as_deref().unwrap_or(&self.cfg.agent.backend);
-        create_backend(spec, &self.cfg, &self.paths, f.model.as_deref())
+        create_backend(spec, &self.cfg, &self.paths, f.model.as_deref(), self.effort(f))
+    }
+
+    pub fn effort(&self, f: &AgentFlags) -> Effort {
+        f.effort.unwrap_or(self.cfg.agent.effort)
     }
 
     pub fn agent_options(&self, f: &AgentFlags) -> Result<AgentOptions> {

@@ -70,6 +70,7 @@ wisker do "add a --json flag to the stats command and make the tests pass"
 wisker do --verify "cargo test" -C ../service "fix the failing integration test"
 wisker do -b codex "upgrade the lockfile and fix what breaks"
 wisker do -b ollama:qwen2.5-coder:7b "find what is using port 8080"    # offline
+wisker do --effort high "find out why the release build is slower than debug"
 ```
 
 The model only plans. It answers with one JSON action per turn (`run`, `done`, `ask` or
@@ -84,6 +85,19 @@ when a verification command (yours via `--verify`, or the agent's) exits 0.
 | `ollama[:model]` | local Ollama chat API |
 | `openai[:model]` | any OpenAI-compatible server (llama.cpp, LM Studio, vLLM) |
 | `script:<file>` | canned replies, for tests, demos and CI |
+
+`--effort` (or `[agent] effort`) sets how hard the model
+thinks. `auto` sends nothing and leaves it to the provider.
+
+| Backend | How effort is passed |
+| --- | --- |
+| `claude` | `--effort low\|medium\|high\|xhigh\|max` |
+| `codex` | `-c model_reasoning_effort=low\|medium\|high\|xhigh` (`max` becomes `xhigh`) |
+| `ollama` | `think: low\|medium\|high` (`xhigh` and `max` become `high`) |
+| `openai` | `reasoning_effort: low\|medium\|high` (same mapping) |
+
+Local servers that reject the field are retried once without it, and it is not sent to
+them again. The effort is recorded with the session (`wisker show`).
 
 Try the whole loop with no model at all:
 
@@ -183,6 +197,7 @@ shows where. The data directory is `$WISKER_HOME`, or `%LOCALAPPDATA%\wisker`,
 [agent]
 backend = "claude"        # claude | codex | ollama[:model] | openai[:model] | script:<file>
 approval = "safe"         # paranoid | safe | auto | yolo
+effort = "auto"           # auto | low | medium | high | xhigh | max
 max_steps = 30
 checkpoints = true
 

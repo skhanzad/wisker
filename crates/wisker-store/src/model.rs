@@ -109,6 +109,9 @@ pub enum Event {
         backend: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        /// Reasoning effort requested from the backend (`low`..`max`; absent = default).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         /// User-specified verification command (the definition of done).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         verify: Option<String>,

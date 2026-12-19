@@ -1,4 +1,4 @@
-﻿//! wisker-store: a Git-like, content-addressed, tamper-evident store for AI workflows.
+//! wisker-store: a Git-like, content-addressed, tamper-evident store for AI workflows.
 //!
 //! Every prompt, refinement, model exchange, command, approval and verification is an
 //! immutable event wrapped in a commit that names its parent by hash. Branches are
@@ -35,6 +35,7 @@ mod tests {
             shell: "sh".into(),
             backend: Some("script".into()),
             model: None,
+            effort: None,
             verify: None,
             recipe: None,
             env: None,

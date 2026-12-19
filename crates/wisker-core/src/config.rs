@@ -17,6 +17,68 @@ pub struct Config {
     pub rules: Vec<RuleConfig>,
 }
 
+/// How hard the planning model should think. `Auto` leaves the provider's default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    #[default]
+    Auto,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl Effort {
+    pub const ALL: [Effort; 6] = [Effort::Auto, Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max];
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "" | "auto" | "default" => Self::Auto,
+            "low" | "min" | "minimal" => Self::Low,
+            "medium" | "med" | "normal" => Self::Medium,
+            "high" => Self::High,
+            "xhigh" | "x-high" | "extra-high" | "extra" => Self::Xhigh,
+            "max" | "maximum" => Self::Max,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+
+    /// The next level, wrapping around (for cycling in the UI).
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|e| *e == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+
+    /// The closest level on a low/medium/high scale (for providers that stop at high).
+    pub fn three_level(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Low => Some("low"),
+            Self::Medium => Some("medium"),
+            Self::High | Self::Xhigh | Self::Max => Some("high"),
+        }
+    }
+}
+
+impl std::fmt::Display for Effort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct ShellConfig {
@@ -36,6 +98,8 @@ pub struct AgentConfig {
     /// `claude`, `codex`, `ollama[:model]`, `openai[:model]` or `script:<file>`.
     pub backend: String,
     pub model: Option<String>,
+    /// `auto` (the provider's default), `low`, `medium`, `high`, `xhigh` or `max`.
+    pub effort: Effort,
     pub max_steps: u32,
     /// `paranoid` | `safe` | `auto` | `yolo` (see `wisker_exec::policy`).
     pub approval: String,
@@ -51,6 +115,7 @@ impl Default for AgentConfig {
         Self {
             backend: "claude".into(),
             model: None,
+            effort: Effort::Auto,
             max_steps: 30,
             approval: "safe".into(),
             command_timeout_secs: 900,
@@ -192,5 +257,18 @@ mod tests {
         let text = toml::to_string_pretty(&cfg).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.agent.backend, cfg.agent.backend);
+    }
+
+    #[test]
+    fn effort_levels_parse_cycle_and_serialize() {
+        let cfg: Config = toml::from_str("[agent]\neffort = \"xhigh\"\n").unwrap();
+        assert_eq!(cfg.agent.effort, Effort::Xhigh);
+        assert_eq!(Effort::parse("Extra-High"), Some(Effort::Xhigh));
+        assert_eq!(Effort::parse("default"), Some(Effort::Auto));
+        assert_eq!(Effort::parse("ludicrous"), None);
+        assert_eq!(Effort::Max.next(), Effort::Auto);
+        assert_eq!(Effort::Auto.next(), Effort::Low);
+        assert_eq!(Effort::Max.three_level(), Some("high"));
+        assert!(toml::to_string(&cfg).unwrap().contains("effort = \"xhigh\""));
     }
 }

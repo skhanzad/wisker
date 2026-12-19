@@ -6,18 +6,55 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use super::{Backend, LlmReply, LlmRequest, resolve, run_cli, takes_rich_args};
-use wisker_core::config::CliBackendConfig;
+use wisker_core::config::{CliBackendConfig, Effort};
 
 pub struct ClaudeCode {
     bin: Option<String>,
     model: Option<String>,
+    effort: Effort,
     extra: Vec<String>,
     timeout: Duration,
 }
 
 impl ClaudeCode {
-    pub fn new(cfg: &CliBackendConfig, model: Option<String>) -> Self {
-        Self { bin: cfg.bin.clone(), model, extra: cfg.extra_args.clone(), timeout: Duration::from_secs(cfg.timeout_secs.unwrap_or(600)) }
+    pub fn new(cfg: &CliBackendConfig, model: Option<String>, effort: Effort) -> Self {
+        Self {
+            bin: cfg.bin.clone(),
+            model,
+            effort,
+            extra: cfg.extra_args.clone(),
+            timeout: Duration::from_secs(cfg.timeout_secs.unwrap_or(600)),
+        }
+    }
+
+    /// Command-line arguments for one planning call. `rich`: the binary takes arbitrary
+    /// arguments (not a batch-file shim), so the JSON schema can be passed.
+    fn args(&self, rich: bool, schema: Option<&str>) -> Vec<String> {
+        let mut args: Vec<String> = vec![
+            "-p".into(),
+            "--output-format".into(),
+            "json".into(),
+            "--tools".into(),
+            String::new(),
+            "--no-session-persistence".into(),
+            "--system-prompt".into(),
+            "You are the planning engine of an agentic terminal. Follow the protocol in the user message exactly and reply with a single JSON object.".into(),
+        ];
+        if let Some(m) = &self.model {
+            args.push("--model".into());
+            args.push(m.clone());
+        }
+        if self.effort != Effort::Auto {
+            // Claude Code takes every level as is: low, medium, high, xhigh, max.
+            args.push("--effort".into());
+            args.push(self.effort.to_string());
+        }
+        if rich && let Some(schema) = schema {
+            args.push("--json-schema".into());
+            args.push(schema.to_string());
+        }
+        args.extend(self.extra.iter().cloned());
+        args
     }
 }
 
@@ -65,26 +102,7 @@ impl Backend for ClaudeCode {
 
     fn complete(&mut self, req: &LlmRequest<'_>, cancel: &AtomicBool) -> Result<LlmReply> {
         let bin = resolve(&self.bin, "claude")?;
-        let rich = takes_rich_args(&bin);
-        let mut args: Vec<String> = vec![
-            "-p".into(),
-            "--output-format".into(),
-            "json".into(),
-            "--tools".into(),
-            String::new(),
-            "--no-session-persistence".into(),
-            "--system-prompt".into(),
-            "You are the planning engine of an agentic terminal. Follow the protocol in the user message exactly and reply with a single JSON object.".into(),
-        ];
-        if let Some(m) = &self.model {
-            args.push("--model".into());
-            args.push(m.clone());
-        }
-        if rich && let Some(schema) = req.schema {
-            args.push("--json-schema".into());
-            args.push(schema.to_string());
-        }
-        args.extend(self.extra.iter().cloned());
+        let args = self.args(takes_rich_args(&bin), req.schema);
         // The full protocol travels on stdin: no command-line length or quoting limits.
         let input = format!("{}\n\n{}", req.system, req.prompt);
         let (stdout, stderr, code) = run_cli(&bin, &args, &input, req.cwd, self.timeout, cancel)?;
@@ -93,6 +111,10 @@ impl Backend for ClaudeCode {
         }
         let (text, model, cost_usd) = parse_output(&stdout)?;
         Ok(LlmReply { text, model: model.unwrap_or_else(|| self.model()), cost_usd })
+    }
+
+    fn effort(&self) -> Effort {
+        self.effort
     }
 
     fn check(&self) -> Result<String> {
@@ -105,7 +127,7 @@ impl Backend for ClaudeCode {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_output;
+    use super::*;
 
     #[test]
     fn parses_structured_and_plain_results() {
@@ -117,5 +139,16 @@ mod tests {
         let out = "warning: something\n{\"is_error\":false,\"result\":\"hello\"}";
         assert_eq!(parse_output(out).unwrap().0, "hello");
         assert!(parse_output(r#"{"is_error":true,"result":"Not logged in"}"#).unwrap_err().to_string().contains("Not logged in"));
+    }
+
+    #[test]
+    fn effort_becomes_a_flag_only_when_chosen() {
+        let cfg = CliBackendConfig::default();
+        let auto = ClaudeCode::new(&cfg, None, Effort::Auto).args(true, None);
+        assert!(!auto.iter().any(|a| a == "--effort"));
+        let max = ClaudeCode::new(&cfg, Some("opus".into()), Effort::Max).args(false, Some("{}"));
+        let i = max.iter().position(|a| a == "--effort").expect("--effort passed");
+        assert_eq!(max[i + 1], "max");
+        assert!(!max.iter().any(|a| a == "--json-schema"), "schema needs rich args");
     }
 }

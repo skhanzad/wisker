@@ -295,6 +295,7 @@ pub fn replay(
         shell: shell.name(),
         backend: None,
         model: None,
+        effort: None,
         verify: rendered.verify.as_ref().map(|v| v.run.clone()),
         recipe: Some(recipe_blob),
         env: Some(env_blob),
@@ -307,6 +308,7 @@ pub fn replay(
         branch: &branch,
         backend: "replay",
         model: &recipe.recipe.name,
+        effort: wisker_core::Effort::Auto,
         goal: &recipe.recipe.description,
         resumed: false,
     });
@@ -360,6 +362,7 @@ pub fn resume(
         branch: &br,
         backend: "replay",
         model: &recipe.recipe.name,
+        effort: wisker_core::Effort::Auto,
         goal: &recipe.recipe.description,
         resumed: true,
     });

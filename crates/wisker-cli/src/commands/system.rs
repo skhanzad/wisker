@@ -40,7 +40,7 @@ pub fn doctor(app: &mut App) -> Result<i32> {
     let configured = app.cfg.agent.backend.clone();
     for (spec, label) in [("claude", "Claude Code"), ("codex", "Codex CLI"), ("ollama", "Ollama"), ("openai", "OpenAI-compatible")] {
         let t = Instant::now();
-        let res = wisker_agent::create_backend(spec, &app.cfg, &app.paths, None).and_then(|b| b.check());
+        let res = wisker_agent::create_backend(spec, &app.cfg, &app.paths, None, app.cfg.agent.effort).and_then(|b| b.check());
         let star = if configured.split(':').next() == Some(spec) { " (default)" } else { "" };
         match res {
             Ok(d) => line(true, &format!("{label}{star}"), format!("{} {}", d, gray(format!("{} ms", t.elapsed().as_millis())))),

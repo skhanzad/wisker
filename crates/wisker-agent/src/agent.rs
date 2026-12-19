@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use wisker_core::Effort;
 use wisker_core::context::EnvSnapshot;
 use wisker_core::shell::Shell;
 use wisker_exec::{ApprovalMode, Assessment, ExecResult, ExecSpec, Io, Risk, assess};
@@ -31,7 +32,7 @@ pub enum Answer {
 }
 
 pub enum UiEvent<'a> {
-    Started { session: &'a str, branch: &'a str, backend: &'a str, model: &'a str, goal: &'a str, resumed: bool },
+    Started { session: &'a str, branch: &'a str, backend: &'a str, model: &'a str, effort: Effort, goal: &'a str, resumed: bool },
     Thinking { step: usize, backend: &'a str },
     Thought(&'a str),
     Plan(&'a [String]),
@@ -208,6 +209,7 @@ impl<'a> Agent<'a> {
             shell: shell.name(),
             backend: Some(backend.id()),
             model: Some(backend.model()),
+            effort: Some(backend.effort()).filter(|e| *e != Effort::Auto).map(|e| e.to_string()),
             verify,
             recipe: None,
             env: Some(env_blob),
@@ -257,7 +259,11 @@ impl<'a> Agent<'a> {
             }
         };
         let (mut state, _) = SessionState::from_store(store, tip)?;
-        let note = Event::Note { text: format!("resumed with {} ({})", backend.id(), backend.model()) };
+        let effort = match backend.effort() {
+            Effort::Auto => String::new(),
+            e => format!(", effort {e}"),
+        };
+        let note = Event::Note { text: format!("resumed with {} ({}){effort}", backend.id(), backend.model()) };
         rec.record(store, &note, "user")?;
         state.apply(&note, &mut |_| None);
         if let Some(text) = refinement.filter(|t| !t.trim().is_empty()) {
@@ -472,6 +478,7 @@ impl<'a> Agent<'a> {
             branch: &branch,
             backend: &backend_id,
             model: &model,
+            effort: self.backend.effort(),
             goal: &goal,
             resumed: self.resumed,
         });
