@@ -74,7 +74,8 @@ impl Assist for ReplAssist<'_> {
             now: now_ms(),
             limit: 6,
         };
-        let out: Vec<Candidate> = self.predictor.predict(&q).into_iter().map(|s| Candidate { text: s.text, source: s.source.name(), score: s.score }).collect();
+        let out: Vec<Candidate> =
+            self.predictor.predict(&q).into_iter().map(|s| Candidate { text: s.text, source: s.source.name(), score: s.score }).collect();
         self.top = out.first().map_or(0.0, |c| c.score);
         out
     }
@@ -183,7 +184,8 @@ const HELP: &str = "\
 
 fn banner(app: &mut App) {
     let learned = if app.cfg.predict.enabled { app.predictor().map(|p| p.model.stats().commands).unwrap_or(0) } else { 0 };
-    let slm = if app.cfg.predict.slm != "off" { format!(" + {} {}", app.cfg.predict.slm, app.cfg.predict.slm_model) } else { String::new() };
+    let slm =
+        if app.cfg.predict.slm != "off" { format!(" + {} {}", app.cfg.predict.slm, app.cfg.predict.slm_model) } else { String::new() };
     let d = style::sym_dot();
     println!(
         "{} {}  {}",
@@ -272,7 +274,8 @@ fn finish(app: &mut App, st: &mut State) {
     if let Some(mut rec) = st.manual.take()
         && let Ok(store) = app.store()
     {
-        let ev = Event::SessionEnd { status: SessionStatus::Completed, summary: format!("{} command(s) run interactively", st.manual_commands) };
+        let ev =
+            Event::SessionEnd { status: SessionStatus::Completed, summary: format!("{} command(s) run interactively", st.manual_commands) };
         let _ = rec.record(store, &ev, "user");
         let _ = store.sync();
     }
@@ -488,7 +491,8 @@ fn env_builtin(app: &mut App, line: &str) -> bool {
         }
         return true;
     }
-    if line.len() > 5 && line[..5].eq_ignore_ascii_case("$env:")
+    if line.len() > 5
+        && line[..5].eq_ignore_ascii_case("$env:")
         && let Some((k, v)) = line[5..].split_once('=')
     {
         let k = k.trim();
@@ -546,7 +550,14 @@ fn change_dir(app: &mut App, st: &mut State, target: &str, original: &str, priva
 
 fn learn(app: &mut App, cmd: &str, cwd: &Path, exit: Option<i32>, ms: u64) {
     if let Ok(p) = app.predictor() {
-        let rec = HistoryRecord { ts: now_ms(), cmd: cmd.to_string(), cwd: Some(cwd.to_string_lossy().into_owned()), exit, dur: Some(ms), src: Some("repl".into()) };
+        let rec = HistoryRecord {
+            ts: now_ms(),
+            cmd: cmd.to_string(),
+            cwd: Some(cwd.to_string_lossy().into_owned()),
+            exit,
+            dur: Some(ms),
+            src: Some("repl".into()),
+        };
         let _ = p.record(rec);
     }
 }
@@ -594,7 +605,12 @@ fn execute(app: &mut App, st: &mut State, cmd: &str, force_inherit: bool, privat
         let fixes = app.predictor().map(|p| p.rules.fixes(cmd, r.exit_code, &r.output)).unwrap_or_default();
         let hint = style::sym_hint();
         match fixes.first() {
-            Some(f) => eprintln!("  {} {} {}", yellow(hint), bold(&f.command), gray(format!("({}) {} Tab accepts {} Ctrl+G lets the agent fix it", f.rule, style::sym_dot(), style::sym_dot()))),
+            Some(f) => eprintln!(
+                "  {} {} {}",
+                yellow(hint),
+                bold(&f.command),
+                gray(format!("({}) {} Tab accepts {} Ctrl+G lets the agent fix it", f.rule, style::sym_dot(), style::sym_dot()))
+            ),
             None => eprintln!("  {} {}", yellow(hint), gray("Ctrl+G lets the agent diagnose and fix this")),
         }
     }
@@ -609,7 +625,17 @@ fn execute(app: &mut App, st: &mut State, cmd: &str, force_inherit: bool, privat
 
 /// Version manual commands as an `m/<id>` session (output tails included, redacted).
 #[allow(clippy::too_many_arguments)]
-fn record_manual(app: &mut App, st: &mut State, cmd: &str, cwd: &Path, exit: Option<i32>, ms: u64, output: &str, output_bytes: u64, interrupted: bool) {
+fn record_manual(
+    app: &mut App,
+    st: &mut State,
+    cmd: &str,
+    cwd: &Path,
+    exit: Option<i32>,
+    ms: u64,
+    output: &str,
+    output_bytes: u64,
+    interrupted: bool,
+) {
     if !app.cfg.record.manual_sessions || st.manual_broken {
         return;
     }

@@ -122,7 +122,8 @@ const HIGH_PATTERNS: &[&str] = &[
     r"\bgit\s+branch\s+.*-D\b",
 ];
 
-const SQL_PATTERNS: &[&str] = &[r"(?i)\bDROP\s+(?:TABLE|DATABASE|SCHEMA)\b", r"(?i)\bTRUNCATE\s+TABLE\b", r"(?i)\bDELETE\s+FROM\s+\w+\s*;?\s*$"];
+const SQL_PATTERNS: &[&str] =
+    &[r"(?i)\bDROP\s+(?:TABLE|DATABASE|SCHEMA)\b", r"(?i)\bTRUNCATE\s+TABLE\b", r"(?i)\bDELETE\s+FROM\s+\w+\s*;?\s*$"];
 
 fn sql_set() -> &'static RegexSet {
     static S: OnceLock<RegexSet> = OnceLock::new();
@@ -207,7 +208,12 @@ fn has_unquoted_redirect(line: &str) -> bool {
                 let next = &line[i + 1..];
                 let next = next.trim_start_matches('>').trim_start();
                 let prev = if i > 0 { b[i - 1] } else { b' ' };
-                if next.starts_with('&') || next.starts_with("/dev/null") || next.starts_with("$null") || next.to_ascii_lowercase().starts_with("nul") || prev == b'2' && next.starts_with("&1") {
+                if next.starts_with('&')
+                    || next.starts_with("/dev/null")
+                    || next.starts_with("$null")
+                    || next.to_ascii_lowercase().starts_with("nul")
+                    || prev == b'2' && next.starts_with("&1")
+                {
                     continue;
                 }
                 return true;
@@ -349,8 +355,8 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
         }
         return;
     }
-    let mut words: Vec<String> = wisker_core::shell::split_words(t, false)
-        .unwrap_or_else(|| t.split_whitespace().map(str::to_string).collect());
+    let mut words: Vec<String> =
+        wisker_core::shell::split_words(t, false).unwrap_or_else(|| t.split_whitespace().map(str::to_string).collect());
     // Strip env assignments and harmless wrappers; note privilege escalation.
     loop {
         let Some(first) = words.first() else { return };
@@ -363,9 +369,12 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
             while words.first().is_some_and(|w| w.starts_with('-')) {
                 words.remove(0);
             }
-        } else if matches!(stem.as_str(), "time" | "nohup" | "env" | "command" | "builtin" | "nice" | "stdbuf" | "timeout") && words.len() > 1 {
+        } else if matches!(stem.as_str(), "time" | "nohup" | "env" | "command" | "builtin" | "nice" | "stdbuf" | "timeout")
+            && words.len() > 1
+        {
             words.remove(0);
-            if stem == "timeout" && words.first().is_some_and(|w| w.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 's' || c == 'm')) {
+            if stem == "timeout" && words.first().is_some_and(|w| w.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 's' || c == 'm'))
+            {
                 words.remove(0);
             }
         } else {
@@ -383,16 +392,16 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
     let (risk, why): (Risk, &str) = match lower.as_str() {
         "ls" | "dir" | "ll" | "la" | "cat" | "type" | "head" | "tail" | "less" | "more" | "grep" | "egrep" | "fgrep" | "rg" | "ag"
         | "fd" | "pwd" | "echo" | "printf" | "which" | "where" | "whereis" | "whoami" | "id" | "uname" | "hostname" | "date"
-        | "printenv" | "wc" | "sort" | "uniq" | "cut" | "tr" | "diff" | "cmp" | "file" | "stat" | "du" | "df" | "free"
-        | "uptime" | "ps" | "tree" | "realpath" | "dirname" | "basename" | "jq" | "yq" | "test" | "true" | "false" | "cd"
-        | "pushd" | "popd" | "set-location" | "sl" | "get-childitem" | "gci" | "get-content" | "gc" | "get-location" | "gl"
-        | "select-string" | "sls" | "test-path" | "get-command" | "gcm" | "get-process" | "gps" | "get-item" | "gi"
-        | "measure-object" | "resolve-path" | "get-date" | "write-host" | "write-output" | "format-table" | "format-list"
-        | "sort-object" | "select-object" | "where-object" | "get-member" | "get-service" | "get-help" | "man" | "help"
-        | "column" | "nl" | "rev" | "sha256sum" | "md5sum" | "shasum" | "certutil" | "get-filehash" | "ver" | "systeminfo"
-        | "tasklist" | "netstat" | "ipconfig" | "ifconfig" | "ping" | "nslookup" | "dig" | "lsof" | "top" | "htop" | "env"
-        | "history" | "clear" | "cls" | "sleep" | "start-sleep" | "exit" | "return" | "break" | "continue" | "[" | "[["
-        | "get-itemproperty" | "split-path" | "join-path" | "get-variable" | "write-error" | "write-warning" => (ro, ""),
+        | "printenv" | "wc" | "sort" | "uniq" | "cut" | "tr" | "diff" | "cmp" | "file" | "stat" | "du" | "df" | "free" | "uptime"
+        | "ps" | "tree" | "realpath" | "dirname" | "basename" | "jq" | "yq" | "test" | "true" | "false" | "cd" | "pushd" | "popd"
+        | "set-location" | "sl" | "get-childitem" | "gci" | "get-content" | "gc" | "get-location" | "gl" | "select-string" | "sls"
+        | "test-path" | "get-command" | "gcm" | "get-process" | "gps" | "get-item" | "gi" | "measure-object" | "resolve-path"
+        | "get-date" | "write-host" | "write-output" | "format-table" | "format-list" | "sort-object" | "select-object"
+        | "where-object" | "get-member" | "get-service" | "get-help" | "man" | "help" | "column" | "nl" | "rev" | "sha256sum"
+        | "md5sum" | "shasum" | "certutil" | "get-filehash" | "ver" | "systeminfo" | "tasklist" | "netstat" | "ipconfig" | "ifconfig"
+        | "ping" | "nslookup" | "dig" | "lsof" | "top" | "htop" | "env" | "history" | "clear" | "cls" | "sleep" | "start-sleep"
+        | "exit" | "return" | "break" | "continue" | "[" | "[[" | "get-itemproperty" | "split-path" | "join-path" | "get-variable"
+        | "write-error" | "write-warning" => (ro, ""),
         "find" => {
             if has("-delete") || has("-exec") || has("-execdir") || has("-ok") {
                 (Risk::High, "find with -delete/-exec")
@@ -402,15 +411,19 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
         }
         "git" => git_risk(sub, &args),
         "cargo" => match sub {
-            "check" | "build" | "b" | "test" | "t" | "bench" | "clippy" | "doc" | "run" | "r" | "tree" | "metadata" | "search" | "version" | "nextest" | "miri" | "expand" => (Risk::Build, ""),
+            "check" | "build" | "b" | "test" | "t" | "bench" | "clippy" | "doc" | "run" | "r" | "tree" | "metadata" | "search"
+            | "version" | "nextest" | "miri" | "expand" => (Risk::Build, ""),
             "fmt" if has("--check") => (Risk::Build, ""),
             "publish" | "yank" | "owner" | "login" => (Risk::High, "publishes to a registry"),
             _ => (Risk::Mutating, "changes the project or installs tools"),
         },
         "npm" | "pnpm" | "yarn" | "bun" => match sub {
-            "test" | "t" | "run" | "run-script" | "start" | "ls" | "list" | "outdated" | "view" | "info" | "why" | "explain" | "exec" | "x" | "dev" | "build" | "lint" | "" => (Risk::Build, ""),
+            "test" | "t" | "run" | "run-script" | "start" | "ls" | "list" | "outdated" | "view" | "info" | "why" | "explain" | "exec"
+            | "x" | "dev" | "build" | "lint" | "" => (Risk::Build, ""),
             "audit" if !has("fix") => (ro, ""),
-            "publish" | "unpublish" | "deprecate" | "login" | "adduser" | "token" | "owner" | "dist-tag" => (Risk::High, "publishes or changes registry state"),
+            "publish" | "unpublish" | "deprecate" | "login" | "adduser" | "token" | "owner" | "dist-tag" => {
+                (Risk::High, "publishes or changes registry state")
+            }
             _ => (Risk::Mutating, "installs or changes dependencies"),
         },
         "npx" | "bunx" | "pnpx" | "uvx" | "pipx" => (Risk::Mutating, "downloads and runs a package"),
@@ -420,10 +433,14 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
             "publish" | "upload" => (Risk::High, "publishes a package"),
             _ => (Risk::Mutating, "installs or changes dependencies"),
         },
-        "python" | "python3" | "py" | "node" | "deno" | "ruby" | "perl" | "php" | "java" | "dotnet-script" | "pytest" | "jest" | "vitest" | "mocha" | "tsc" | "eslint" | "ruff" | "mypy" | "black" | "prettier" => {
+        "python" | "python3" | "py" | "node" | "deno" | "ruby" | "perl" | "php" | "java" | "dotnet-script" | "pytest" | "jest"
+        | "vitest" | "mocha" | "tsc" | "eslint" | "ruff" | "mypy" | "black" | "prettier" => {
             if has("-m") && args.contains(&"pip") && args.iter().any(|w| *w == "install" || *w == "uninstall") {
                 (Risk::Mutating, "installs Python packages")
-            } else if (lower == "black" || lower == "prettier" || lower == "ruff") && (has("--write") || has("-w") || sub == "format" || has("--fix")) || lower == "black" && !has("--check") {
+            } else if (lower == "black" || lower == "prettier" || lower == "ruff")
+                && (has("--write") || has("-w") || sub == "format" || has("--fix"))
+                || lower == "black" && !has("--check")
+            {
                 (Risk::Mutating, "rewrites source files")
             } else {
                 (Risk::Build, "")
@@ -450,30 +467,37 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
         "docker" | "podman" | "nerdctl" => match sub {
             "ps" | "images" | "logs" | "inspect" | "version" | "info" | "stats" | "top" | "history" | "events" | "search" => (ro, ""),
             "rm" | "rmi" | "prune" | "push" | "login" | "kill" => (Risk::High, "removes containers/images or pushes"),
-            "system" | "volume" | "network" | "image" | "container" | "builder" if has("prune") || has("rm") => (Risk::High, "prunes or removes resources"),
+            "system" | "volume" | "network" | "image" | "container" | "builder" if has("prune") || has("rm") => {
+                (Risk::High, "prunes or removes resources")
+            }
             _ => (Risk::Mutating, "changes containers or images"),
         },
-        "kubectl" | "oc" | "helm" | "terraform" | "tofu" | "pulumi" | "aws" | "az" | "gcloud" | "doctl" | "flyctl" | "vercel" | "netlify" | "heroku" => match sub {
-            "get" | "describe" | "logs" | "top" | "explain" | "version" | "plan" | "validate" | "show" | "output" | "list" | "ls" | "status" | "template" | "lint" | "whoami" | "diff" | "preview" | "api-resources" | "cluster-info" => (ro, ""),
+        "kubectl" | "oc" | "helm" | "terraform" | "tofu" | "pulumi" | "aws" | "az" | "gcloud" | "doctl" | "flyctl" | "vercel"
+        | "netlify" | "heroku" => match sub {
+            "get" | "describe" | "logs" | "top" | "explain" | "version" | "plan" | "validate" | "show" | "output" | "list" | "ls"
+            | "status" | "template" | "lint" | "whoami" | "diff" | "preview" | "api-resources" | "cluster-info" => (ro, ""),
             "config" if has("view") || has("get-contexts") || has("current-context") => (ro, ""),
             "init" | "fmt" => (Risk::Mutating, "initializes local state"),
             _ => (Risk::High, "changes remote infrastructure"),
         },
-        "apt" | "apt-get" | "yum" | "dnf" | "pacman" | "zypper" | "apk" | "snap" | "brew" | "choco" | "winget" | "scoop" | "port" | "flatpak" => match sub {
+        "apt" | "apt-get" | "yum" | "dnf" | "pacman" | "zypper" | "apk" | "snap" | "brew" | "choco" | "winget" | "scoop" | "port"
+        | "flatpak" => match sub {
             "list" | "search" | "info" | "show" | "policy" | "outdated" | "doctor" | "-Q" | "-Ss" | "-Qs" => (ro, ""),
             _ => (Risk::High, "changes system-wide packages"),
         },
         "rm" | "del" | "erase" | "remove-item" | "ri" | "rd" | "rmdir" | "unlink" => {
             let recursive = args.iter().any(|w| {
                 let l = w.to_ascii_lowercase();
-                l == "-r" || l == "-rf" || l == "-fr" || l == "-recurse" || l == "--recursive" || l == "/s" || (l.starts_with('-') && !l.starts_with("--") && l.contains('r') && l.len() <= 4)
+                l == "-r"
+                    || l == "-rf"
+                    || l == "-fr"
+                    || l == "-recurse"
+                    || l == "--recursive"
+                    || l == "/s"
+                    || (l.starts_with('-') && !l.starts_with("--") && l.contains('r') && l.len() <= 4)
             });
             let glob = args.iter().any(|w| w.contains('*'));
-            if recursive || glob {
-                (Risk::High, "recursively or bulk deletes files")
-            } else {
-                (Risk::Mutating, "deletes files")
-            }
+            if recursive || glob { (Risk::High, "recursively or bulk deletes files") } else { (Risk::Mutating, "deletes files") }
         }
         "mkdir" | "md" | "touch" | "cp" | "copy" | "mv" | "move" | "ln" | "new-item" | "ni" | "copy-item" | "cpi" | "move-item" | "mi"
         | "rename-item" | "ren" | "set-content" | "sc" | "add-content" | "ac" | "out-file" | "tee" | "tee-object" | "truncate"
@@ -497,7 +521,14 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
         }
         "curl" | "wget" | "invoke-webrequest" | "iwr" | "invoke-restmethod" | "irm" | "http" | "xh" => {
             let writes = has("-o") || has("-O") || has_prefix("--output") || has("-OutFile");
-            let sends = has("-X") || has_prefix("--request") || has("-d") || has_prefix("--data") || has("-F") || has("-Method") || has("-Body") || has("-T");
+            let sends = has("-X")
+                || has_prefix("--request")
+                || has("-d")
+                || has_prefix("--data")
+                || has("-F")
+                || has("-Method")
+                || has("-Body")
+                || has("-T");
             if sends {
                 (Risk::High, "sends data to a remote server")
             } else if writes {
@@ -515,10 +546,20 @@ fn classify_segment(seg: &str, a: &mut Assessment) {
                 (Risk::High, "changes system services")
             }
         }
-        "crontab" | "schtasks" | "reg" | "regedit" | "setx" | "set-executionpolicy" | "visudo" | "passwd" | "useradd" | "usermod" | "userdel" => {
-            (Risk::High, "changes system configuration")
+        "crontab"
+        | "schtasks"
+        | "reg"
+        | "regedit"
+        | "setx"
+        | "set-executionpolicy"
+        | "visudo"
+        | "passwd"
+        | "useradd"
+        | "usermod"
+        | "userdel" => (Risk::High, "changes system configuration"),
+        "source" | "." | "exec" | "xargs" | "bash" | "sh" | "zsh" | "pwsh" | "powershell" | "cmd" | "fish" => {
+            (Risk::Mutating, "runs a script or nested shell")
         }
-        "source" | "." | "exec" | "xargs" | "bash" | "sh" | "zsh" | "pwsh" | "powershell" | "cmd" | "fish" => (Risk::Mutating, "runs a script or nested shell"),
         _ => (Risk::Mutating, "unknown program (treated as modifying)"),
     };
     a.raise(risk, if why.is_empty() { format!("{prog}: {}", risk.as_str()) } else { why.to_string() });
@@ -558,8 +599,33 @@ fn is_ps_operator(w: &str) -> bool {
 }
 
 const PS_OPERATORS: &[&str] = &[
-    "eq", "ne", "gt", "ge", "lt", "le", "like", "notlike", "match", "notmatch", "contains", "notcontains", "in", "notin", "and",
-    "or", "xor", "not", "is", "isnot", "as", "replace", "split", "join", "f", "band", "bor",
+    "eq",
+    "ne",
+    "gt",
+    "ge",
+    "lt",
+    "le",
+    "like",
+    "notlike",
+    "match",
+    "notmatch",
+    "contains",
+    "notcontains",
+    "in",
+    "notin",
+    "and",
+    "or",
+    "xor",
+    "not",
+    "is",
+    "isnot",
+    "as",
+    "replace",
+    "split",
+    "join",
+    "f",
+    "band",
+    "bor",
 ];
 
 /// `$x.Method(` (a .NET method call, which may mutate) as opposed to `$x.Property`.
@@ -584,7 +650,9 @@ fn git_risk(sub: &str, args: &[&str]) -> (Risk, &'static str) {
     let has = |f: &str| args.contains(&f);
     let positional = args.iter().filter(|w| !w.starts_with('-')).count();
     match sub {
-        "status" | "log" | "diff" | "show" | "rev-parse" | "describe" | "ls-files" | "ls-tree" | "blame" | "shortlog" | "grep" | "cat-file" | "rev-list" | "merge-base" | "whatchanged" | "version" | "help" | "count-objects" | "show-ref" | "for-each-ref" | "check-ignore" | "name-rev" => (Risk::ReadOnly, ""),
+        "status" | "log" | "diff" | "show" | "rev-parse" | "describe" | "ls-files" | "ls-tree" | "blame" | "shortlog" | "grep"
+        | "cat-file" | "rev-list" | "merge-base" | "whatchanged" | "version" | "help" | "count-objects" | "show-ref" | "for-each-ref"
+        | "check-ignore" | "name-rev" => (Risk::ReadOnly, ""),
         "branch" if positional <= 1 && !has("-d") && !has("-D") && !has("-m") && !has("-M") && !has("-c") => (Risk::ReadOnly, ""),
         "tag" if positional <= 1 && !has("-d") && !has("-a") && !has("-s") => (Risk::ReadOnly, ""),
         "remote" if positional <= 1 => (Risk::ReadOnly, ""),
@@ -593,7 +661,9 @@ fn git_risk(sub: &str, args: &[&str]) -> (Risk, &'static str) {
         "reflog" if positional <= 2 && !has("expire") && !has("delete") => (Risk::ReadOnly, ""),
         "fetch" => (Risk::Build, ""),
         "push" => (Risk::High, "pushes to a remote repository"),
-        "filter-branch" | "filter-repo" | "gc" | "prune" | "update-ref" | "replace" => (Risk::High, "rewrites or prunes repository history"),
+        "filter-branch" | "filter-repo" | "gc" | "prune" | "update-ref" | "replace" => {
+            (Risk::High, "rewrites or prunes repository history")
+        }
         _ => (Risk::Mutating, "changes the repository or working tree"),
     }
 }
@@ -653,7 +723,12 @@ mod tests {
     #[test]
     fn control_flow_and_expressions_are_judged_by_what_they_run() {
         // A real verification command proposed by Claude Code during a live run.
-        assert_eq!(r("$c = @(Get-Content -LiteralPath hello.txt); if ($c.Count -eq 1 -and $c[0] -ceq 'hello from wisker') { exit 0 } else { exit 1 }"), Risk::ReadOnly);
+        assert_eq!(
+            r(
+                "$c = @(Get-Content -LiteralPath hello.txt); if ($c.Count -eq 1 -and $c[0] -ceq 'hello from wisker') { exit 0 } else { exit 1 }"
+            ),
+            Risk::ReadOnly
+        );
         assert_eq!(r("if (Test-Path x) { Remove-Item x }"), Risk::Mutating);
         assert_eq!(r("if [ -f Cargo.toml ]; then cargo build; fi"), Risk::Build);
         assert_eq!(r("for f in *.log; do rm -rf \"$f\"; done"), Risk::High);

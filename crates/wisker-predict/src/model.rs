@@ -59,7 +59,8 @@ pub enum Source {
 }
 
 impl Source {
-    const ALL: [Source; SRC_COUNT] = [Source::Global, Source::Dir, Source::Transition, Source::Head, Source::Failure, Source::Rule, Source::Project];
+    const ALL: [Source; SRC_COUNT] =
+        [Source::Global, Source::Dir, Source::Transition, Source::Head, Source::Failure, Source::Rule, Source::Project];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -240,7 +241,13 @@ impl Model {
 
     pub fn stats(&self) -> ModelStats {
         let weights: [(Source, f32); LEARNED] = std::array::from_fn(|i| (Source::ALL[i], self.weights[i]));
-        ModelStats { commands: self.len(), trie_nodes: self.trie.node_count(), directories: self.dirs.len(), observations: self.observations, weights }
+        ModelStats {
+            commands: self.len(),
+            trie_nodes: self.trie.node_count(),
+            directories: self.dirs.len(),
+            observations: self.observations,
+            weights,
+        }
     }
 
     /// The most frecent commands overall.
@@ -655,7 +662,10 @@ mod tests {
         let r = m.predict(&Query { buffer: "", cwd: Some("/p"), now: t, limit: 3, ..Default::default() }, &Rules::builtin());
         assert!(r[0].text.starts_with("git commit"), "{r:?}");
         // After a commit, cargo test is next.
-        let r = m.predict(&Query { buffer: "", last_cmd: Some("git commit -m \"change 5\""), last_exit: Some(0), limit: 3, ..Default::default() }, &Rules::builtin());
+        let r = m.predict(
+            &Query { buffer: "", last_cmd: Some("git commit -m \"change 5\""), last_exit: Some(0), limit: 3, ..Default::default() },
+            &Rules::builtin(),
+        );
         assert_eq!(r[0].text, "cargo test", "{r:?}");
     }
 
@@ -671,11 +681,24 @@ mod tests {
             m.observe("cargo build", None, Some(0), t);
             t += MIN;
         }
-        let r = m.predict(&Query { buffer: "", last_cmd: Some("cargo build"), last_exit: Some(101), limit: 3, ..Default::default() }, &Rules::builtin());
+        let r = m.predict(
+            &Query { buffer: "", last_cmd: Some("cargo build"), last_exit: Some(101), limit: 3, ..Default::default() },
+            &Rules::builtin(),
+        );
         assert_eq!(r[0].text, "cargo clean", "{r:?}");
         // A rule fix outranks history when the output explains the failure.
         let out = "error[E0432]: unresolved import `anyhow`";
-        let r = m.predict(&Query { buffer: "", last_cmd: Some("cargo build"), last_exit: Some(101), last_output: Some(out), limit: 3, ..Default::default() }, &Rules::builtin());
+        let r = m.predict(
+            &Query {
+                buffer: "",
+                last_cmd: Some("cargo build"),
+                last_exit: Some(101),
+                last_output: Some(out),
+                limit: 3,
+                ..Default::default()
+            },
+            &Rules::builtin(),
+        );
         assert_eq!(r[0].text, "cargo add anyhow", "{r:?}");
         assert_eq!(r[0].source, Source::Rule);
     }

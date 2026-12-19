@@ -36,7 +36,8 @@ impl Completer for Ollama {
             "keep_alive": "30m",
             "options": {"num_predict": 48, "temperature": 0.1, "top_p": 0.9, "stop": ["\n", "\r"]},
         });
-        let text = wisker_core::http::post_json(&format!("{}/api/generate", self.url.trim_end_matches('/')), &body.to_string(), self.timeout)?;
+        let text =
+            wisker_core::http::post_json(&format!("{}/api/generate", self.url.trim_end_matches('/')), &body.to_string(), self.timeout)?;
         let v: serde_json::Value = serde_json::from_str(&text)?;
         v.get("response").and_then(|r| r.as_str()).map(str::to_string).ok_or_else(|| anyhow!("unexpected Ollama response"))
     }
@@ -54,7 +55,8 @@ pub struct OpenAiCompat {
 impl Completer for OpenAiCompat {
     fn complete(&self, prompt: &str) -> Result<String> {
         let body = json!({"model": self.model, "prompt": prompt, "max_tokens": 48, "temperature": 0.1, "stop": ["\n"]});
-        let text = wisker_core::http::post_json(&format!("{}/v1/completions", self.url.trim_end_matches('/')), &body.to_string(), self.timeout)?;
+        let text =
+            wisker_core::http::post_json(&format!("{}/v1/completions", self.url.trim_end_matches('/')), &body.to_string(), self.timeout)?;
         let v: serde_json::Value = serde_json::from_str(&text)?;
         v.pointer("/choices/0/text").and_then(|r| r.as_str()).map(str::to_string).ok_or_else(|| anyhow!("unexpected completion response"))
     }

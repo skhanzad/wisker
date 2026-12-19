@@ -21,12 +21,7 @@ pub fn encode(input: &[u8]) -> String {
         }
         [a, b] => {
             let n = (u32::from(a) << 16) | (u32::from(b) << 8);
-            out.extend_from_slice(&[
-                TABLE[(n >> 18) as usize & 63],
-                TABLE[(n >> 12) as usize & 63],
-                TABLE[(n >> 6) as usize & 63],
-                b'=',
-            ]);
+            out.extend_from_slice(&[TABLE[(n >> 18) as usize & 63], TABLE[(n >> 12) as usize & 63], TABLE[(n >> 6) as usize & 63], b'=']);
         }
         _ => {}
     }

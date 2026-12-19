@@ -46,10 +46,7 @@ impl Shell {
     }
 
     pub fn name(&self) -> String {
-        self.program
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_lowercase())
-            .unwrap_or_else(|| "sh".into())
+        self.program.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_else(|| "sh".into())
     }
 
     /// Build a `Command` that runs `script` through this shell, preserving the exit code.
@@ -147,32 +144,27 @@ fn flavor_of(path: &Path) -> Flavor {
 // Sorted (binary searched). Default aliases of Windows PowerShell 5.1 / pwsh that shadow
 // real executables or have no executable at all.
 const POWERSHELL_ALIASES: &[&str] = &[
-    "%", "?", "ac", "asnp", "cat", "cd", "cfs", "chdir", "clc", "clear", "clhy", "cli", "clp", "cls", "clv",
-    "cnsn", "compare", "copy", "cp", "cpi", "cpp", "curl", "cvpa", "dbp", "del", "diff", "dir", "dnsn",
-    "ebp", "echo", "epal", "epcsv", "epsn", "erase", "etsn", "exit", "exsn", "fc", "fhx", "fl", "foreach",
-    "ft", "fw", "gal", "gbp", "gc", "gcb", "gci", "gcm", "gcs", "gdr", "ghy", "gi", "gin", "gjb", "gl",
-    "gm", "gmo", "gp", "gps", "gpv", "group", "gsn", "gsnp", "gsv", "gtz", "gu", "gv", "gwmi", "h",
-    "history", "icm", "iex", "ihy", "ii", "ipal", "ipcsv", "ipmo", "ipsn", "irm", "ise", "iwmi", "iwr",
-    "kill", "lp", "ls", "man", "md", "measure", "mi", "mount", "move", "mp", "mv", "nal", "ndr", "ni",
-    "nmo", "npssc", "nsn", "nv", "ogv", "oh", "popd", "ps", "pushd", "pwd", "r", "rbp", "rcjb", "rcsn",
-    "rd", "rdr", "ren", "ri", "rjb", "rm", "rmdir", "rmo", "rni", "rnp", "rp", "rsn", "rsnp", "rujb",
-    "rv", "rvpa", "rwmi", "sajb", "sal", "saps", "sasv", "sbp", "sc", "scb", "select", "set", "shcm",
-    "si", "sl", "sleep", "sls", "sort", "sp", "spjb", "spps", "spsv", "start", "stz", "sujb", "sv",
-    "swmi", "tee", "trcm", "type", "wget", "where", "wjb", "write",
+    "%", "?", "ac", "asnp", "cat", "cd", "cfs", "chdir", "clc", "clear", "clhy", "cli", "clp", "cls", "clv", "cnsn", "compare", "copy",
+    "cp", "cpi", "cpp", "curl", "cvpa", "dbp", "del", "diff", "dir", "dnsn", "ebp", "echo", "epal", "epcsv", "epsn", "erase", "etsn",
+    "exit", "exsn", "fc", "fhx", "fl", "foreach", "ft", "fw", "gal", "gbp", "gc", "gcb", "gci", "gcm", "gcs", "gdr", "ghy", "gi", "gin",
+    "gjb", "gl", "gm", "gmo", "gp", "gps", "gpv", "group", "gsn", "gsnp", "gsv", "gtz", "gu", "gv", "gwmi", "h", "history", "icm", "iex",
+    "ihy", "ii", "ipal", "ipcsv", "ipmo", "ipsn", "irm", "ise", "iwmi", "iwr", "kill", "lp", "ls", "man", "md", "measure", "mi", "mount",
+    "move", "mp", "mv", "nal", "ndr", "ni", "nmo", "npssc", "nsn", "nv", "ogv", "oh", "popd", "ps", "pushd", "pwd", "r", "rbp", "rcjb",
+    "rcsn", "rd", "rdr", "ren", "ri", "rjb", "rm", "rmdir", "rmo", "rni", "rnp", "rp", "rsn", "rsnp", "rujb", "rv", "rvpa", "rwmi", "sajb",
+    "sal", "saps", "sasv", "sbp", "sc", "scb", "select", "set", "shcm", "si", "sl", "sleep", "sls", "sort", "sp", "spjb", "spps", "spsv",
+    "start", "stz", "sujb", "sv", "swmi", "tee", "trcm", "type", "wget", "where", "wjb", "write",
 ];
 
 const CMD_BUILTINS: &[&str] = &[
-    "assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir", "echo",
-    "endlocal", "erase", "exit", "for", "ftype", "goto", "if", "md", "mkdir", "mklink", "move", "path",
-    "pause", "popd", "prompt", "pushd", "rd", "rem", "ren", "rename", "rmdir", "set", "setlocal",
-    "shift", "start", "time", "title", "type", "ver", "verify", "vol",
+    "assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir", "echo", "endlocal", "erase", "exit", "for",
+    "ftype", "goto", "if", "md", "mkdir", "mklink", "move", "path", "pause", "popd", "prompt", "pushd", "rd", "rem", "ren", "rename",
+    "rmdir", "set", "setlocal", "shift", "start", "time", "title", "type", "ver", "verify", "vol",
 ];
 
 const POSIX_BUILTINS: &[&str] = &[
-    ".", ":", "alias", "bg", "bind", "builtin", "cd", "command", "declare", "dirs", "disown", "eval",
-    "exec", "exit", "export", "fc", "fg", "hash", "history", "jobs", "let", "local", "popd", "pushd",
-    "read", "readonly", "return", "set", "shift", "shopt", "source", "trap", "type", "typeset", "ulimit",
-    "umask", "unalias", "unset", "wait",
+    ".", ":", "alias", "bg", "bind", "builtin", "cd", "command", "declare", "dirs", "disown", "eval", "exec", "exit", "export", "fc", "fg",
+    "hash", "history", "jobs", "let", "local", "popd", "pushd", "read", "readonly", "return", "set", "shift", "shopt", "source", "trap",
+    "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait",
 ];
 
 /// Does the line rely on shell syntax (pipes, redirects, expansion, chaining...)?
@@ -346,13 +338,27 @@ fn probe(candidate: &Path) -> Option<PathBuf> {
 /// Programs that need a real terminal (full-screen UIs, REPLs, editors, remote shells).
 pub fn is_interactive(line: &str, extra: &[String]) -> bool {
     const ALWAYS: &[&str] = &[
-        "btop", "claude", "codex", "emacs", "fzf", "ftp", "gdb", "htop", "k9s", "lazygit", "less", "lldb",
-        "man", "mc", "more", "mosh", "nano", "nnn", "nvim", "ranger", "screen", "sftp", "ssh", "telnet",
-        "tig", "tmux", "top", "vi", "vim", "watch", "wisker",
+        "btop", "claude", "codex", "emacs", "fzf", "ftp", "gdb", "htop", "k9s", "lazygit", "less", "lldb", "man", "mc", "more", "mosh",
+        "nano", "nnn", "nvim", "ranger", "screen", "sftp", "ssh", "telnet", "tig", "tmux", "top", "vi", "vim", "watch", "wisker",
     ];
     const REPL_WITHOUT_ARGS: &[&str] = &[
-        "bash", "cmd", "deno", "ghci", "irb", "mysql", "node", "powershell", "psql", "pwsh", "py",
-        "python", "python3", "redis-cli", "sh", "sqlite3", "zsh",
+        "bash",
+        "cmd",
+        "deno",
+        "ghci",
+        "irb",
+        "mysql",
+        "node",
+        "powershell",
+        "psql",
+        "pwsh",
+        "py",
+        "python",
+        "python3",
+        "redis-cli",
+        "sh",
+        "sqlite3",
+        "zsh",
     ];
     let stem = program_stem(line);
     if ALWAYS.contains(&stem.as_str()) || extra.iter().any(|e| e.eq_ignore_ascii_case(&stem)) {

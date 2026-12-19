@@ -252,9 +252,8 @@ impl Pack {
                 continue;
             }
             let raw_len = u32::try_from(data.len()).map_err(|_| anyhow!("object too large ({} bytes)", data.len()))?;
-            let compressed = (data.len() >= COMPRESS_MIN)
-                .then(|| lz4_flex::block::compress(data))
-                .filter(|c| c.len() < data.len() - data.len() / 16);
+            let compressed =
+                (data.len() >= COMPRESS_MIN).then(|| lz4_flex::block::compress(data)).filter(|c| c.len() < data.len() - data.len() / 16);
             let (flags, payload): (u8, &[u8]) = match &compressed {
                 Some(c) => (FLAG_LZ4, c),
                 None => (0, data),

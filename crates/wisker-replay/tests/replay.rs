@@ -82,9 +82,16 @@ fn extract_parameterize_replay_and_resume() {
     rec.record(&mut store, &cmd("exit 9", &w, 9), "user").unwrap();
     rec.record(&mut store, &cmd("echo hello-world", &w, 0), "user").unwrap();
     rec.record(&mut store, &cmd("echo bye-world", &w, 0), "user").unwrap();
-    let tip = rec.record(&mut store, &Event::Verification { command: "echo verified".into(), passed: true, exit_code: Some(0), duration_ms: 1, output: None }, "user").unwrap();
+    let tip = rec
+        .record(
+            &mut store,
+            &Event::Verification { command: "echo verified".into(), passed: true, exit_code: Some(0), duration_ms: 1, output: None },
+            "user",
+        )
+        .unwrap();
 
-    let opts = ExtractOptions { name: "greeter".into(), description: None, params: vec![("who".into(), "world".into())], keep_readonly: true };
+    let opts =
+        ExtractOptions { name: "greeter".into(), description: None, params: vec![("who".into(), "world".into())], keep_readonly: true };
     let recipe = extract(&mut store, tip, &opts).unwrap();
     let runs: Vec<&str> = recipe.steps.iter().map(|s| s.run.as_str()).collect();
     assert_eq!(runs, vec!["echo hello-{{who}}", "echo bye-{{who}}"], "failed step and duplicate dropped, value lifted");
@@ -93,9 +100,21 @@ fn extract_parameterize_replay_and_resume() {
 
     // Replay with a different parameter value.
     let shell = Shell::detect(None, false);
-    let ropts = ReplayOptions { agent: AgentOptions { approval: ApprovalMode::Safe, checkpoints: false, ..Default::default() }, adapt: false };
+    let ropts =
+        ReplayOptions { agent: AgentOptions { approval: ApprovalMode::Safe, checkpoints: false, ..Default::default() }, adapt: false };
     let mut ui = Ui::default();
-    let report = replay(&mut store, &recipe, &[("who".into(), "wisker".into())], &work, shell.clone(), &mut ui, &ropts, Arc::new(AtomicBool::new(false)), &mut no_backend).unwrap();
+    let report = replay(
+        &mut store,
+        &recipe,
+        &[("who".into(), "wisker".into())],
+        &work,
+        shell.clone(),
+        &mut ui,
+        &ropts,
+        Arc::new(AtomicBool::new(false)),
+        &mut no_backend,
+    )
+    .unwrap();
     assert_eq!(report.outcome, Outcome::Verified);
     assert_eq!(ui.ran, vec!["echo hello-wisker", "echo bye-wisker", "echo verified"]);
     assert_eq!(store.refs().unwrap().branches[&report.branch].status, Some(SessionStatus::Verified));
@@ -104,10 +123,20 @@ fn extract_parameterize_replay_and_resume() {
     let mut broken = recipe.clone();
     broken.steps[1].run = "exit 4".into();
     let mut ui = Ui::default();
-    let report = replay(&mut store, &broken, &[], &work, shell.clone(), &mut ui, &ropts, Arc::new(AtomicBool::new(false)), &mut no_backend).unwrap();
+    let report =
+        replay(&mut store, &broken, &[], &work, shell.clone(), &mut ui, &ropts, Arc::new(AtomicBool::new(false)), &mut no_backend).unwrap();
     assert_eq!(report.outcome, Outcome::Failed { step: 1, exit_code: Some(4) });
     let mut ui = Ui::default();
-    let again = wisker_replay::engine::resume(&mut store, &report.branch, &mut ui, shell, &ropts, Arc::new(AtomicBool::new(false)), &mut no_backend).unwrap();
+    let again = wisker_replay::engine::resume(
+        &mut store,
+        &report.branch,
+        &mut ui,
+        shell,
+        &ropts,
+        Arc::new(AtomicBool::new(false)),
+        &mut no_backend,
+    )
+    .unwrap();
     assert_eq!(ui.ran.first().map(String::as_str), Some("exit 4"), "resume skips completed steps");
     assert_eq!(again.outcome, Outcome::Failed { step: 1, exit_code: Some(4) });
     assert!(store.verify().unwrap().errors.is_empty());

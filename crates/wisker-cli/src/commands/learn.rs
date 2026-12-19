@@ -21,7 +21,16 @@ pub fn predict(app: &mut App, prefix: &str, limit: usize, json: bool, plain: boo
     let project = detect_project(&cwd);
     let cwd_s = cwd.to_string_lossy().into_owned();
     let p = app.predictor()?;
-    let q = Query { buffer: prefix, cwd: Some(&cwd_s), last_cmd: None, last_exit: None, last_output: None, project: Some(&project), now: now_ms(), limit: limit.max(1) };
+    let q = Query {
+        buffer: prefix,
+        cwd: Some(&cwd_s),
+        last_cmd: None,
+        last_exit: None,
+        last_output: None,
+        project: Some(&project),
+        now: now_ms(),
+        limit: limit.max(1),
+    };
     let t = Instant::now();
     let out = p.predict(&q);
     let took = t.elapsed();
@@ -47,13 +56,21 @@ pub fn predict(app: &mut App, prefix: &str, limit: usize, json: bool, plain: boo
 
 /// Append one externally executed command to the history log. Deliberately does not load
 /// the model, so shell hooks stay cheap; the model catches up on its next load.
-pub fn record(app: &mut App, cmd: Option<String>, exit: Option<i32>, cwd: Option<String>, duration: Option<u64>, shell: Option<String>) -> Result<i32> {
+pub fn record(
+    app: &mut App,
+    cmd: Option<String>,
+    exit: Option<i32>,
+    cwd: Option<String>,
+    duration: Option<u64>,
+    shell: Option<String>,
+) -> Result<i32> {
     let cmd = cmd.or_else(|| std::env::var("WISKER_CMD").ok()).ok_or_else(|| anyhow!("no command given (--cmd or $WISKER_CMD)"))?;
     let cmd = cmd.trim_end_matches(['\r', '\n']).to_string();
     if !should_learn(&cmd, &app.cfg.record) || cmd.trim().starts_with("wisker ") {
         return Ok(0);
     }
-    let cwd = cwd.or_else(|| std::env::var("WISKER_CWD").ok()).or_else(|| std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()));
+    let cwd =
+        cwd.or_else(|| std::env::var("WISKER_CWD").ok()).or_else(|| std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()));
     let src = format!("hook:{}", shell.as_deref().unwrap_or("shell"));
     history::append(&app.paths.history_file(), &[HistoryRecord { ts: now_ms(), cmd, cwd, exit, dur: duration, src: Some(src) }])?;
     Ok(0)
@@ -81,7 +98,8 @@ pub fn import_history(app: &mut App, shell: Option<&str>, file: Option<&Path>) -
         };
         let text = String::from_utf8_lossy(&bytes);
         let cmds = history::parse_shell_history(k, &text);
-        let recs: Vec<HistoryRecord> = history::import_records(k, cmds, now_ms()).into_iter().filter(|r| should_learn(&r.cmd, &record_cfg)).collect();
+        let recs: Vec<HistoryRecord> =
+            history::import_records(k, cmds, now_ms()).into_iter().filter(|r| should_learn(&r.cmd, &record_cfg)).collect();
         history::append(&app.paths.history_file(), &recs).with_context(|| format!("importing {}", path.display()))?;
         println!("{} {:<5} {} commands from {}", green(style::sym_ok()), k.name(), recs.len(), path.display());
         total += recs.len();
@@ -136,9 +154,23 @@ pub fn stats(app: &mut App) -> Result<i32> {
     let s = p.model.stats();
     println!("{}", cyan("prediction model"));
     println!("  {} commands, {} observations, {} directories, {} trie nodes", s.commands, s.observations, s.directories, s.trie_nodes);
-    println!("  history {:.1} KiB, snapshot {:.1} KiB, loaded in {:.1} ms", hist_bytes as f64 / 1024.0, model_bytes as f64 / 1024.0, load.as_secs_f64() * 1000.0);
-    println!("  {} {}", gray("signal weights (learned):"), s.weights.iter().map(|(src, w)| format!("{} {:.2}", src.name(), w)).collect::<Vec<_>>().join(", "));
-    println!("  {} {} rules{}", gray("fix rules:"), p.rules.len(), if p.rule_errors.is_empty() { String::new() } else { format!(" ({} invalid)", p.rule_errors.len()) });
+    println!(
+        "  history {:.1} KiB, snapshot {:.1} KiB, loaded in {:.1} ms",
+        hist_bytes as f64 / 1024.0,
+        model_bytes as f64 / 1024.0,
+        load.as_secs_f64() * 1000.0
+    );
+    println!(
+        "  {} {}",
+        gray("signal weights (learned):"),
+        s.weights.iter().map(|(src, w)| format!("{} {:.2}", src.name(), w)).collect::<Vec<_>>().join(", ")
+    );
+    println!(
+        "  {} {} rules{}",
+        gray("fix rules:"),
+        p.rules.len(),
+        if p.rule_errors.is_empty() { String::new() } else { format!(" ({} invalid)", p.rule_errors.len()) }
+    );
     let top = p.model.top(10);
     if !top.is_empty() {
         println!("  {}", gray("most used:"));

@@ -64,12 +64,47 @@ type BuiltinRule = (&'static str, Option<&'static str>, &'static str, &'static s
 const BUILTIN: &[BuiltinRule] = &[
     ("git-set-upstream", Some(r"^git\s+push"), r"(git push --set-upstream \S+ \S+)", "$1", 0.95, None),
     ("git-similar-command", Some(r"^git\s"), r"The most similar commands? (?:is|are)\s*\n\s+(\S+)", "git $1{args2}", 0.85, None),
-    ("git-pull-rebase", Some(r"^git\s+push"), r"Updates were rejected because the (?:tip of your current branch is behind|remote contains work)", "git pull --rebase", 0.8, None),
-    ("git-stash", Some(r"^git\s"), r"(?:Please commit your changes or stash them|Your local changes to the following files would be overwritten)", "git stash", 0.75, None),
-    ("git-unrelated", Some(r"^git\s+(?:pull|merge)"), r"refusing to merge unrelated histories", "{cmd} --allow-unrelated-histories", 0.6, None),
+    (
+        "git-pull-rebase",
+        Some(r"^git\s+push"),
+        r"Updates were rejected because the (?:tip of your current branch is behind|remote contains work)",
+        "git pull --rebase",
+        0.8,
+        None,
+    ),
+    (
+        "git-stash",
+        Some(r"^git\s"),
+        r"(?:Please commit your changes or stash them|Your local changes to the following files would be overwritten)",
+        "git stash",
+        0.75,
+        None,
+    ),
+    (
+        "git-unrelated",
+        Some(r"^git\s+(?:pull|merge)"),
+        r"refusing to merge unrelated histories",
+        "{cmd} --allow-unrelated-histories",
+        0.6,
+        None,
+    ),
     ("git-init", Some(r"^git\s"), r"fatal: not a git repository", "git init", 0.5, None),
-    ("git-new-branch", Some(r"^git\s+(?:checkout|switch)\s+\S+\s*$"), r"pathspec '([^']+)' did not match any file|invalid reference: (\S+)", "git switch -c $1$2", 0.6, None),
-    ("cargo-add", Some(r"^cargo\s"), r"(?:unresolved import|use of undeclared crate or module|use of unresolved module or unlinked crate) `([a-z_][a-z0-9_]*)", "cargo add $1", 0.75, Some(rust_crate)),
+    (
+        "git-new-branch",
+        Some(r"^git\s+(?:checkout|switch)\s+\S+\s*$"),
+        r"pathspec '([^']+)' did not match any file|invalid reference: (\S+)",
+        "git switch -c $1$2",
+        0.6,
+        None,
+    ),
+    (
+        "cargo-add",
+        Some(r"^cargo\s"),
+        r"(?:unresolved import|use of undeclared crate or module|use of unresolved module or unlinked crate) `([a-z_][a-z0-9_]*)",
+        "cargo add $1",
+        0.75,
+        Some(rust_crate),
+    ),
     ("cargo-similar", Some(r"^cargo\s"), r"no such command: `\S+`[\s\S]*?(?:Did you mean|similar) `(\S+)`", "cargo $1{args2}", 0.8, None),
     ("cargo-init", Some(r"^cargo\s"), r"could not find `Cargo.toml`", "cargo init", 0.5, None),
     ("rustup-toolchain", None, r"toolchain '([^']+)' is not installed", "rustup toolchain install $1", 0.85, None),
@@ -78,7 +113,14 @@ const BUILTIN: &[BuiltinRule] = &[
     ("pip-externally-managed", Some(r"^pip3?\s"), r"externally-managed-environment", "python3 -m venv .venv", 0.6, None),
     ("node-module", None, r"Cannot find module '([^'./][^']*)'", "npm install $1", 0.7, Some(node_package)),
     ("npm-missing-script", Some(r"^(?:npm|pnpm|yarn)\s"), r#"[Mm]issing script:? "?([\w:.-]+)"#, "npm run", 0.6, None),
-    ("npm-eresolve", Some(r"^npm\s+(?:i|install|ci)\b"), r"ERESOLVE (?:unable to resolve|could not resolve)", "{cmd} --legacy-peer-deps", 0.7, None),
+    (
+        "npm-eresolve",
+        Some(r"^npm\s+(?:i|install|ci)\b"),
+        r"ERESOLVE (?:unable to resolve|could not resolve)",
+        "{cmd} --legacy-peer-deps",
+        0.7,
+        None,
+    ),
     ("go-get", Some(r"^go\s"), r"no required module provides package (\S+?);", "go get $1", 0.75, None),
     ("go-mod-tidy", Some(r"^go\s"), r"go: updates to go\.mod needed|missing go\.sum entry", "go mod tidy", 0.8, None),
     ("apt-install", None, r"Command '\S+' not found, but can be installed with:\s*\n\s*(sudo (?:apt|snap) install \S+)", "$1", 0.85, None),
@@ -86,12 +128,28 @@ const BUILTIN: &[BuiltinRule] = &[
     ("python3-alias", Some(r"^python\s"), r"(?:command not found|Python was not found)", "python3{args1}", 0.6, None),
 ];
 
-fn compile(name: &str, command: Option<&str>, output: &str, suggest: &str, confidence: f32, on_success: bool, post: Option<fn(&str) -> String>) -> Option<Rule> {
+fn compile(
+    name: &str,
+    command: Option<&str>,
+    output: &str,
+    suggest: &str,
+    confidence: f32,
+    on_success: bool,
+    post: Option<fn(&str) -> String>,
+) -> Option<Rule> {
     let command = match command {
         Some(c) => Some(Regex::new(c).ok()?),
         None => None,
     };
-    Some(Rule { name: name.to_string(), command, output: Regex::new(output).ok()?, suggest: suggest.to_string(), confidence, on_success, post })
+    Some(Rule {
+        name: name.to_string(),
+        command,
+        output: Regex::new(output).ok()?,
+        suggest: suggest.to_string(),
+        confidence,
+        on_success,
+        post,
+    })
 }
 
 pub struct Rules {
@@ -106,12 +164,18 @@ impl Default for Rules {
 
 impl Rules {
     pub fn builtin() -> Self {
-        let mut rules: Vec<Rule> = BUILTIN
-            .iter()
-            .filter_map(|(n, c, o, s, conf, post)| compile(n, *c, o, s, *conf, false, *post))
-            .collect();
+        let mut rules: Vec<Rule> =
+            BUILTIN.iter().filter_map(|(n, c, o, s, conf, post)| compile(n, *c, o, s, *conf, false, *post)).collect();
         if cfg!(unix) {
-            rules.extend(compile("sudo", Some(r"^(?:[^s]|s[^u]|su[^d])"), r"(?i)permission denied|EACCES|Operation not permitted", "sudo {cmd}", 0.4, false, None));
+            rules.extend(compile(
+                "sudo",
+                Some(r"^(?:[^s]|s[^u]|su[^d])"),
+                r"(?i)permission denied|EACCES|Operation not permitted",
+                "sudo {cmd}",
+                0.4,
+                false,
+                None,
+            ));
         }
         Self { rules }
     }
@@ -208,11 +272,20 @@ mod tests {
     #[test]
     fn dependency_rules() {
         assert_eq!(fix("python app.py", "ModuleNotFoundError: No module named 'yaml'").as_deref(), Some("pip install pyyaml"));
-        assert_eq!(fix("python app.py", "ModuleNotFoundError: No module named 'requests.adapters'").as_deref(), Some("pip install requests"));
+        assert_eq!(
+            fix("python app.py", "ModuleNotFoundError: No module named 'requests.adapters'").as_deref(),
+            Some("pip install requests")
+        );
         assert_eq!(fix("node x.js", "Error: Cannot find module '@scope/pkg/lib/x'").as_deref(), Some("npm install @scope/pkg"));
         assert_eq!(fix("cargo build", "error[E0432]: unresolved import `serde_json`").as_deref(), Some("cargo add serde_json"));
-        assert_eq!(fix("go build", "main.go:3:8: no required module provides package github.com/x/y; to add it:").as_deref(), Some("go get github.com/x/y"));
-        assert_eq!(fix("npm install", "npm ERR! ERESOLVE unable to resolve dependency tree").as_deref(), Some("npm install --legacy-peer-deps"));
+        assert_eq!(
+            fix("go build", "main.go:3:8: no required module provides package github.com/x/y; to add it:").as_deref(),
+            Some("go get github.com/x/y")
+        );
+        assert_eq!(
+            fix("npm install", "npm ERR! ERESOLVE unable to resolve dependency tree").as_deref(),
+            Some("npm install --legacy-peer-deps")
+        );
     }
 
     #[test]

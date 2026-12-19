@@ -85,7 +85,18 @@ fn plan_act_observe_verify_and_resume() {
     let shell = Shell::detect(None, false);
 
     let (branch, status) = {
-        let mut agent = Agent::start(&mut store, Box::new(backend), &mut ui, opts.clone(), shell.clone(), interrupt.clone(), "build the thing", &work, None).unwrap();
+        let mut agent = Agent::start(
+            &mut store,
+            Box::new(backend),
+            &mut ui,
+            opts.clone(),
+            shell.clone(),
+            interrupt.clone(),
+            "build the thing",
+            &work,
+            None,
+        )
+        .unwrap();
         let status = agent.run().unwrap();
         (agent.branch().to_string(), status)
     };
@@ -107,7 +118,11 @@ fn plan_act_observe_verify_and_resume() {
     let kinds: Vec<&str> = chain.iter().map(|e| e.event.kind()).collect();
     assert_eq!(kinds.first(), Some(&"start"));
     assert_eq!(kinds.last(), Some(&"end"));
-    assert!(chain.iter().any(|e| matches!(&e.event, Event::Approval { decision: Decision::Denied, command, .. } if command == "rm -rf important")));
+    assert!(
+        chain
+            .iter()
+            .any(|e| matches!(&e.event, Event::Approval { decision: Decision::Denied, command, .. } if command == "rm -rf important"))
+    );
     assert!(chain.iter().any(|e| matches!(&e.event, Event::Verification { passed: true, .. })));
     assert_eq!(chain.iter().filter(|e| e.event.kind() == "llm").count(), 4);
     assert!(store.verify().unwrap().errors.is_empty());
@@ -115,12 +130,26 @@ fn plan_act_observe_verify_and_resume() {
     // Resume the finished workflow with a refinement: the model sees prior history.
     let prompts2 = Arc::new(Mutex::new(Vec::new()));
     let backend2 = Probe {
-        replies: vec![r#"{"thought":"stricter check","plan":[],"action":"done","verify":"exit 1","summary":"x"}"#, r#"{"action":"fail","summary":"cannot satisfy"}"#],
+        replies: vec![
+            r#"{"thought":"stricter check","plan":[],"action":"done","verify":"exit 1","summary":"x"}"#,
+            r#"{"action":"fail","summary":"cannot satisfy"}"#,
+        ],
         prompts: prompts2.clone(),
     };
     let mut ui2 = TestUi::default();
     let status2 = {
-        let mut agent = Agent::resume(&mut store, Box::new(backend2), &mut ui2, opts, shell, interrupt, &branch, Some("also make it strict".into()), None).unwrap();
+        let mut agent = Agent::resume(
+            &mut store,
+            Box::new(backend2),
+            &mut ui2,
+            opts,
+            shell,
+            interrupt,
+            &branch,
+            Some("also make it strict".into()),
+            None,
+        )
+        .unwrap();
         assert_eq!(agent.branch(), branch, "resuming a branch tip continues that branch");
         agent.run().unwrap()
     };

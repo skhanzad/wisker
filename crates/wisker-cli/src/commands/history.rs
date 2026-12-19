@@ -308,7 +308,17 @@ pub fn branch(app: &mut App, name: Option<&str>, rev: Option<&str>, delete: bool
         _ => None,
     });
     let now = now_ms();
-    let b = Branch { tip: at, created: now, updated: now, title, mode, status, cwd, session: Some(commit.session.clone()), steps: chain.len() as u32 };
+    let b = Branch {
+        tip: at,
+        created: now,
+        updated: now,
+        title,
+        mode,
+        status,
+        cwd,
+        session: Some(commit.session.clone()),
+        steps: chain.len() as u32,
+    };
     let name_owned = name.to_string();
     store.update_refs(&format!("branch {name} at {}", at.short()), move |r| {
         r.branches.insert(name_owned, b);
@@ -353,7 +363,12 @@ pub fn restore(app: &mut App, rev: &str, yes: bool) -> Result<i32> {
     let (repo, sha, safety) = wisker_agent::restore_checkpoint(store, rev)?;
     println!("{} restored {} to {}", green(style::sym_ok()), repo, yellow(&sha[..sha.len().min(12)]));
     if let Some(s) = safety {
-        println!("{}", gray(format!("the previous state was saved first; undo with: git -C \"{repo}\" restore --source={s} --staged --worktree -- :/")));
+        println!(
+            "{}",
+            gray(format!(
+                "the previous state was saved first; undo with: git -C \"{repo}\" restore --source={s} --staged --worktree -- :/"
+            ))
+        );
     }
     Ok(0)
 }

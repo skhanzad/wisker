@@ -13,7 +13,14 @@ pub fn suggestions(p: &ProjectInfo) -> Vec<(String, f32)> {
     for kind in &p.kinds {
         match kind {
             ProjectKind::Rust => {
-                for (c, w) in [("cargo build", 0.6), ("cargo test", 0.6), ("cargo run", 0.5), ("cargo check", 0.5), ("cargo clippy", 0.4), ("cargo fmt", 0.3)] {
+                for (c, w) in [
+                    ("cargo build", 0.6),
+                    ("cargo test", 0.6),
+                    ("cargo run", 0.5),
+                    ("cargo check", 0.5),
+                    ("cargo clippy", 0.4),
+                    ("cargo fmt", 0.3),
+                ] {
                     add(c.into(), w);
                 }
             }
@@ -36,25 +43,23 @@ pub fn suggestions(p: &ProjectInfo) -> Vec<(String, f32)> {
                     add(cmd, w);
                 }
             }
-            ProjectKind::Python => {
-                match p.python_tool.as_deref() {
-                    Some("uv") => {
-                        add("uv sync".into(), 0.5);
-                        add("uv run pytest".into(), 0.55);
-                    }
-                    Some("poetry") => {
-                        add("poetry install".into(), 0.5);
-                        add("poetry run pytest".into(), 0.55);
-                    }
-                    _ => {
-                        if !p.has_venv {
-                            add("python -m venv .venv".into(), 0.4);
-                        }
-                        add("pip install -r requirements.txt".into(), 0.45);
-                        add("pytest".into(), 0.5);
-                    }
+            ProjectKind::Python => match p.python_tool.as_deref() {
+                Some("uv") => {
+                    add("uv sync".into(), 0.5);
+                    add("uv run pytest".into(), 0.55);
                 }
-            }
+                Some("poetry") => {
+                    add("poetry install".into(), 0.5);
+                    add("poetry run pytest".into(), 0.55);
+                }
+                _ => {
+                    if !p.has_venv {
+                        add("python -m venv .venv".into(), 0.4);
+                    }
+                    add("pip install -r requirements.txt".into(), 0.45);
+                    add("pytest".into(), 0.5);
+                }
+            },
             ProjectKind::Go => {
                 for (c, w) in [("go build ./...", 0.6), ("go test ./...", 0.6), ("go run .", 0.45), ("go mod tidy", 0.4)] {
                     add(c.into(), w);

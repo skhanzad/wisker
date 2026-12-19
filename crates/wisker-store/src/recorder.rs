@@ -30,13 +30,24 @@ impl Recorder {
         };
         let branch = format!("{prefix}{session}");
         let now = wisker_core::time::now_ms();
-        let commit = Commit { parents: vec![], event: ObjectId([0; 32]), session: session.clone(), seq: 0, ts: now, author: author.to_string() };
+        let commit =
+            Commit { parents: vec![], event: ObjectId([0; 32]), session: session.clone(), seq: 0, ts: now, author: author.to_string() };
         let id = store.put_event_commit(start, commit)?;
         let (mode, title, cwd) = (*mode, wisker_core::text::one_line(goal, 120), cwd.clone());
         store.update_refs(&format!("session start ({})", mode.as_str()), |refs| {
             refs.branches.insert(
                 branch.clone(),
-                Branch { tip: id, created: now, updated: now, title, mode: Some(mode), status: Some(SessionStatus::Running), cwd: Some(cwd), session: Some(session.clone()), steps: 1 },
+                Branch {
+                    tip: id,
+                    created: now,
+                    updated: now,
+                    title,
+                    mode: Some(mode),
+                    status: Some(SessionStatus::Running),
+                    cwd: Some(cwd),
+                    session: Some(session.clone()),
+                    steps: 1,
+                },
             );
             if mode != SessionMode::Manual {
                 refs.head = Some(branch.clone());
@@ -55,7 +66,12 @@ impl Recorder {
             r.head = Some(branch.to_string());
             Ok(())
         })?;
-        Ok(Self { session: b.session.clone().unwrap_or(commit.session.clone()), branch: branch.to_string(), tip: Some(b.tip), seq: commit.seq })
+        Ok(Self {
+            session: b.session.clone().unwrap_or(commit.session.clone()),
+            branch: branch.to_string(),
+            tip: Some(b.tip),
+            seq: commit.seq,
+        })
     }
 
     /// Fork: create `new_branch` at commit `at` (copying metadata from `source_branch` if
@@ -76,7 +92,17 @@ impl Recorder {
         store.update_refs(&format!("fork at {}", at.short()), |r| {
             r.branches.insert(
                 new_branch.to_string(),
-                Branch { tip: at, created: now, updated: now, title, mode, status: Some(SessionStatus::Running), cwd, session: Some(commit.session.clone()), steps },
+                Branch {
+                    tip: at,
+                    created: now,
+                    updated: now,
+                    title,
+                    mode,
+                    status: Some(SessionStatus::Running),
+                    cwd,
+                    session: Some(commit.session.clone()),
+                    steps,
+                },
             );
             r.head = Some(new_branch.to_string());
             Ok(())

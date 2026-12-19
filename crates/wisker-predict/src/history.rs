@@ -245,7 +245,10 @@ mod tests {
     #[test]
     fn parses_histories() {
         let bash = "#1700000000\nls -la\ngit status\n";
-        assert_eq!(parse_shell_history(ShellHistory::Bash, bash), vec![("ls -la".into(), Some(1_700_000_000)), ("git status".into(), None)]);
+        assert_eq!(
+            parse_shell_history(ShellHistory::Bash, bash),
+            vec![("ls -la".into(), Some(1_700_000_000)), ("git status".into(), None)]
+        );
         let zsh = ": 1700000000:0;echo a\n: 1700000001:0;echo b \\\nc\nplain\n";
         assert_eq!(
             parse_shell_history(ShellHistory::Zsh, zsh),
@@ -257,7 +260,10 @@ mod tests {
             vec![("cargo build".into(), Some(1_700_000_000)), ("echo hi\nthere".into(), Some(1_700_000_005))]
         );
         let ps = "Get-ChildItem\nWrite-Host `\n  'x'\n";
-        assert_eq!(parse_shell_history(ShellHistory::PowerShell, ps), vec![("Get-ChildItem".into(), None), ("Write-Host \n  'x'".into(), None)]);
+        assert_eq!(
+            parse_shell_history(ShellHistory::PowerShell, ps),
+            vec![("Get-ChildItem".into(), None), ("Write-Host \n  'x'".into(), None)]
+        );
     }
 
     #[test]

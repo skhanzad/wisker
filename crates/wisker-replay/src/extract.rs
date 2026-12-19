@@ -28,7 +28,8 @@ fn relative(base: &str, dir: &str) -> Option<String> {
 
 pub fn extract(store: &mut Store, tip: ObjectId, opts: &ExtractOptions) -> Result<Recipe> {
     let chain = store.session_chain(tip)?;
-    let Some(Event::SessionStart { goal, cwd: start_cwd, os, shell, verify: goal_verify, .. }) = chain.first().map(|e| e.event.clone()) else {
+    let Some(Event::SessionStart { goal, cwd: start_cwd, os, shell, verify: goal_verify, .. }) = chain.first().map(|e| e.event.clone())
+    else {
         bail!("{} is not inside a recorded workflow", tip.short());
     };
     let mut steps: Vec<Step> = Vec::new();
@@ -42,11 +43,7 @@ pub fn extract(store: &mut Store, tip: ObjectId, opts: &ExtractOptions) -> Resul
                 if !opts.keep_readonly && assess(command).risk == Risk::ReadOnly {
                     continue;
                 }
-                let step_cwd = if cwd == &start_cwd {
-                    None
-                } else {
-                    Some(relative(&start_cwd, cwd).unwrap_or_else(|| cwd.clone()))
-                };
+                let step_cwd = if cwd == &start_cwd { None } else { Some(relative(&start_cwd, cwd).unwrap_or_else(|| cwd.clone())) };
                 if steps.last().is_some_and(|s| s.run == *command && s.cwd == step_cwd) {
                     continue;
                 }

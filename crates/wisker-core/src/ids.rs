@@ -16,10 +16,7 @@ fn splitmix64(mut x: u64) -> u64 {
 
 /// A process-unique pseudo random u64 (not cryptographic).
 pub fn random_u64() -> u64 {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
     let stack_addr = &nanos as *const u64 as u64;
     let c = COUNTER.fetch_add(1, Ordering::Relaxed);
     splitmix64(nanos ^ (u64::from(std::process::id()) << 32) ^ stack_addr.rotate_left(17) ^ c.wrapping_mul(0xA24B_AED4_963E_E407))

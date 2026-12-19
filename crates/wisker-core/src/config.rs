@@ -110,13 +110,7 @@ pub struct RecordConfig {
 
 impl Default for RecordConfig {
     fn default() -> Self {
-        Self {
-            manual_sessions: true,
-            output_tail_bytes: 64 * 1024,
-            learn: true,
-            ignore_space_prefixed: true,
-            redact_secrets: true,
-        }
+        Self { manual_sessions: true, output_tail_bytes: 64 * 1024, learn: true, ignore_space_prefixed: true, redact_secrets: true }
     }
 }
 

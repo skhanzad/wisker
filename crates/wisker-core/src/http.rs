@@ -28,9 +28,7 @@ struct Url<'a> {
 }
 
 fn parse_url(url: &str) -> Result<Url<'_>> {
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| anyhow!("only http:// URLs are supported for local model servers: {url}"))?;
+    let rest = url.strip_prefix("http://").ok_or_else(|| anyhow!("only http:// URLs are supported for local model servers: {url}"))?;
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
@@ -181,10 +179,7 @@ fn parse_response(raw: &[u8]) -> Result<Response> {
 fn decode_chunked(mut data: &[u8]) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(data.len());
     loop {
-        let line_end = data
-            .windows(2)
-            .position(|w| w == b"\r\n")
-            .ok_or_else(|| anyhow!("truncated chunked body"))?;
+        let line_end = data.windows(2).position(|w| w == b"\r\n").ok_or_else(|| anyhow!("truncated chunked body"))?;
         let size_str = std::str::from_utf8(&data[..line_end])?;
         let size_str = size_str.split(';').next().unwrap_or("").trim();
         let size = usize::from_str_radix(size_str, 16).with_context(|| format!("bad chunk size {size_str:?}"))?;

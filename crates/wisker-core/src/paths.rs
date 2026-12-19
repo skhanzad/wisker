@@ -25,9 +25,7 @@ impl Paths {
         if let Some(h) = std::env::var_os("WISKER_HOME").filter(|h| !h.is_empty()) {
             return Self { home: PathBuf::from(h) };
         }
-        let base = dirs::data_local_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_else(|| PathBuf::from("."));
+        let base = dirs::data_local_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from("."));
         Self { home: base.join("wisker") }
     }
 

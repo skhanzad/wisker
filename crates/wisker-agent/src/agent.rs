@@ -157,7 +157,12 @@ pub fn decide(ui: &mut dyn AgentUi, mode: ApprovalMode, interactive: bool, alway
         return v(Decision::Approved, format!("policy:{}", mode.as_str()), command, None);
     }
     if !interactive {
-        return v(Decision::Denied, format!("policy:{}", mode.as_str()), command, Some(format!("{} risk requires approval and no user is available", a.risk.as_str())));
+        return v(
+            Decision::Denied,
+            format!("policy:{}", mode.as_str()),
+            command,
+            Some(format!("{} risk requires approval and no user is available", a.risk.as_str())),
+        );
     }
     match ui.approve(command, &a) {
         Answer::Approve => v(Decision::Approved, "user".into(), command, None),
@@ -243,7 +248,10 @@ impl<'a> Agent<'a> {
                 };
                 let name = match name {
                     Some(n) => n,
-                    None => (2..1000).map(|i| format!("{base}.{i}")).find(|n| !refs.branches.contains_key(n)).unwrap_or_else(|| format!("{base}.{}", wisker_core::ids::random_u64() % 100_000)),
+                    None => (2..1000)
+                        .map(|i| format!("{base}.{i}"))
+                        .find(|n| !refs.branches.contains_key(n))
+                        .unwrap_or_else(|| format!("{base}.{}", wisker_core::ids::random_u64() % 100_000)),
                 };
                 Recorder::fork(store, tip, &name)?
             }
@@ -301,7 +309,10 @@ impl<'a> Agent<'a> {
                 }
                 let fails = self.state.failures_of(&last.command);
                 if fails >= 2 {
-                    h.push(format!("`{}` has now failed {fails} times. Find the root cause and change approach instead of retrying.", last.command));
+                    h.push(format!(
+                        "`{}` has now failed {fails} times. Find the root cause and change approach instead of retrying.",
+                        last.command
+                    ));
                 }
                 if last.timed_out {
                     h.push("The last command timed out: avoid commands that wait for input or never exit.".into());
@@ -340,7 +351,11 @@ impl<'a> Agent<'a> {
         match checkpoint::create(&git.root, before) {
             Ok(Some(sha)) => {
                 let short = sha[..sha.len().min(10)].to_string();
-                let ev = Event::Checkpoint { repo: git.root.to_string_lossy().into_owned(), sha, reason: format!("before `{}`", wisker_core::text::one_line(before, 80)) };
+                let ev = Event::Checkpoint {
+                    repo: git.root.to_string_lossy().into_owned(),
+                    sha,
+                    reason: format!("before `{}`", wisker_core::text::one_line(before, 80)),
+                };
                 if self.record(ev, "wisker").is_ok() {
                     self.ui.on(UiEvent::Checkpoint(&short));
                 }
@@ -452,7 +467,14 @@ impl<'a> Agent<'a> {
         let backend_id = self.backend.id();
         let model = self.backend.model();
         let (session, branch, goal) = (self.rec.session.clone(), self.rec.branch.clone(), self.state.goal.clone());
-        self.ui.on(UiEvent::Started { session: &session, branch: &branch, backend: &backend_id, model: &model, goal: &goal, resumed: self.resumed });
+        self.ui.on(UiEvent::Started {
+            session: &session,
+            branch: &branch,
+            backend: &backend_id,
+            model: &model,
+            goal: &goal,
+            resumed: self.resumed,
+        });
         let mut steps_this_run = 0u32;
         let mut invalid = 0u32;
         let mut failures = 0u32;
@@ -462,12 +484,17 @@ impl<'a> Agent<'a> {
                 return self.end(SessionStatus::Interrupted, "interrupted by the user; resume with `wisker resume`");
             }
             if steps_this_run >= self.opts.max_steps {
-                return self.end(SessionStatus::Exhausted, &format!("stopped after {} commands without verified success", self.opts.max_steps));
+                return self
+                    .end(SessionStatus::Exhausted, &format!("stopped after {} commands without verified success", self.opts.max_steps));
             }
             let hints = self.hints();
             let prompt_text = prompt::build(
                 &self.state,
-                &PromptOptions { output_context_bytes: self.opts.output_context_bytes, max_steps: self.opts.max_steps, steps_used: steps_this_run },
+                &PromptOptions {
+                    output_context_bytes: self.opts.output_context_bytes,
+                    max_steps: self.opts.max_steps,
+                    steps_used: steps_this_run,
+                },
                 &hints,
             );
             self.ui.on(UiEvent::Thinking { step: self.state.command_count() + 1, backend: &backend_id });
@@ -483,7 +510,16 @@ impl<'a> Agent<'a> {
                     let response = self.store.put_blob(b"")?;
                     let msg = e.to_string();
                     self.record(
-                        Event::LlmExchange { backend: backend_id.clone(), model: model.clone(), request, response, latency_ms, ok: false, error: Some(msg.clone()), cost_usd: None },
+                        Event::LlmExchange {
+                            backend: backend_id.clone(),
+                            model: model.clone(),
+                            request,
+                            response,
+                            latency_ms,
+                            ok: false,
+                            error: Some(msg.clone()),
+                            cost_usd: None,
+                        },
                         "wisker",
                     )?;
                     if self.interrupted() {
@@ -492,7 +528,10 @@ impl<'a> Agent<'a> {
                     failures += 1;
                     self.ui.on(UiEvent::Warning(&format!("{backend_id} failed: {msg}")));
                     if failures >= 3 {
-                        return self.end(SessionStatus::Interrupted, &format!("{backend_id} is unavailable ({msg}); resume later, possibly with another backend"));
+                        return self.end(
+                            SessionStatus::Interrupted,
+                            &format!("{backend_id} is unavailable ({msg}); resume later, possibly with another backend"),
+                        );
                     }
                     std::thread::sleep(Duration::from_millis(500 * u64::from(failures)));
                     continue;
@@ -501,14 +540,28 @@ impl<'a> Agent<'a> {
             failures = 0;
             let response = self.store.put_blob(reply.text.as_bytes())?;
             self.record(
-                Event::LlmExchange { backend: backend_id.clone(), model: reply.model.clone(), request, response, latency_ms, ok: true, error: None, cost_usd: reply.cost_usd },
+                Event::LlmExchange {
+                    backend: backend_id.clone(),
+                    model: reply.model.clone(),
+                    request,
+                    response,
+                    latency_ms,
+                    ok: true,
+                    error: None,
+                    cost_usd: reply.cost_usd,
+                },
                 &format!("agent:{backend_id}"),
             )?;
             let action = match parse_action(&reply.text) {
                 Ok(a) => a,
                 Err(e) => {
                     invalid += 1;
-                    self.record(Event::Note { text: format!("Your previous reply was not a valid action ({e}). Reply with exactly one JSON object.") }, "wisker")?;
+                    self.record(
+                        Event::Note {
+                            text: format!("Your previous reply was not a valid action ({e}). Reply with exactly one JSON object."),
+                        },
+                        "wisker",
+                    )?;
                     if invalid >= 3 {
                         return self.end(SessionStatus::Failed, "the model repeatedly returned invalid replies");
                     }
@@ -547,19 +600,34 @@ impl<'a> Agent<'a> {
                                 Some(true) => return self.end(SessionStatus::Verified, &summary),
                                 Some(false) => continue,
                                 None => {
-                                    self.record(Event::Note { text: format!("verification `{v}` was not allowed to run; propose a different verification command") }, "wisker")?;
+                                    self.record(
+                                        Event::Note {
+                                            text: format!(
+                                                "verification `{v}` was not allowed to run; propose a different verification command"
+                                            ),
+                                        },
+                                        "wisker",
+                                    )?;
                                 }
                             }
                         }
                         None if !asked_for_verify => {
                             asked_for_verify = true;
-                            self.record(Event::Note { text: "Before declaring done, provide `verify`: a command whose exit code 0 proves the goal is achieved.".into() }, "wisker")?;
+                            self.record(
+                                Event::Note {
+                                    text:
+                                        "Before declaring done, provide `verify`: a command whose exit code 0 proves the goal is achieved."
+                                            .into(),
+                                },
+                                "wisker",
+                            )?;
                         }
                         None => return self.end(SessionStatus::Completed, &format!("{summary} (unverified)")),
                     }
                 }
                 ActionKind::Ask => {
-                    let q = action.question.clone().or(action.summary.clone()).unwrap_or_else(|| "The agent needs more information.".into());
+                    let q =
+                        action.question.clone().or(action.summary.clone()).unwrap_or_else(|| "The agent needs more information.".into());
                     if self.opts.interactive
                         && let Some(answer) = self.ui.ask(&q).filter(|a| !a.trim().is_empty())
                     {

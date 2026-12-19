@@ -1,4 +1,4 @@
-﻿//! wisker-replay: reproducible, shareable workflows.
+//! wisker-replay: reproducible, shareable workflows.
 //!
 //! * `extract` turns any recorded session into a parameterized TOML recipe.
 //! * `engine::replay` re-runs a recipe as a new versioned session, through the approval
@@ -12,7 +12,7 @@ pub mod recipe;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
-pub use engine::{Outcome, Report, ReplayOptions, plan, replay};
+pub use engine::{Outcome, ReplayOptions, Report, plan, replay};
 pub use extract::{ExtractOptions, extract};
 pub use recipe::Recipe;
 
@@ -35,7 +35,8 @@ pub fn list(dir: &Path) -> Vec<(String, PathBuf, String)> {
 }
 
 fn slug(name: &str) -> String {
-    let s: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' }).collect();
+    let s: String =
+        name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' }).collect();
     s.trim_matches('-').to_string()
 }
 

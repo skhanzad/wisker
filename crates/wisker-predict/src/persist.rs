@@ -7,7 +7,7 @@ use std::path::Path;
 
 use wisker_core::fxhash::FxHashMap;
 
-use crate::model::{CmdId, Last, LEARNED, Model, Succ};
+use crate::model::{CmdId, LEARNED, Last, Model, Succ};
 
 const MAGIC: &[u8; 8] = b"WSKPRD01";
 

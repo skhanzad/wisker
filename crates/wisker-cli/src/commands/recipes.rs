@@ -115,7 +115,10 @@ pub fn recipe(app: &mut App, action: RecipeCmd) -> Result<i32> {
             Ok(0)
         }
         RecipeCmd::Rm { name } => {
-            let path = match wisker_replay::list(&dir).into_iter().find(|(n, p, _)| *n == name || p.file_stem().is_some_and(|s| s == name.as_str())) {
+            let path = match wisker_replay::list(&dir)
+                .into_iter()
+                .find(|(n, p, _)| *n == name || p.file_stem().is_some_and(|s| s == name.as_str()))
+            {
                 Some((_, p, _)) => p,
                 None => bail!("no recipe named {name:?}"),
             };

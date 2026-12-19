@@ -26,7 +26,12 @@ pub(crate) fn parse_output(stdout: &str) -> Result<(String, Option<String>, Opti
     let v: serde_json::Value = serde_json::from_str(stdout.trim())
         .or_else(|_| {
             // Tolerate stray lines before the JSON document.
-            stdout.lines().rev().find(|l| l.trim_start().starts_with('{')).map(serde_json::from_str).unwrap_or_else(|| serde_json::from_str("null"))
+            stdout
+                .lines()
+                .rev()
+                .find(|l| l.trim_start().starts_with('{'))
+                .map(serde_json::from_str)
+                .unwrap_or_else(|| serde_json::from_str("null"))
         })
         .map_err(|e| anyhow!("unparseable Claude Code output: {e}"))?;
     if v.is_null() {
@@ -41,11 +46,10 @@ pub(crate) fn parse_output(stdout: &str) -> Result<(String, Option<String>, Opti
         _ => v.get("result").and_then(|r| r.as_str()).ok_or_else(|| anyhow!("Claude Code output has no result"))?.to_string(),
     };
     // The planning model is the one that produced the most output tokens.
-    let model = v.get("modelUsage").and_then(|m| m.as_object()).and_then(|m| {
-        m.iter()
-            .max_by_key(|(_, u)| u.get("outputTokens").and_then(|t| t.as_u64()).unwrap_or(0))
-            .map(|(k, _)| k.clone())
-    });
+    let model = v
+        .get("modelUsage")
+        .and_then(|m| m.as_object())
+        .and_then(|m| m.iter().max_by_key(|(_, u)| u.get("outputTokens").and_then(|t| t.as_u64()).unwrap_or(0)).map(|(k, _)| k.clone()));
     let cost = v.get("total_cost_usd").and_then(|c| c.as_f64());
     Ok((text, model, cost))
 }

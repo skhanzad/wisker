@@ -40,7 +40,11 @@ fn plan_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::E
     }
     Ok(match Option::<P>::deserialize(d)? {
         Some(P::List(v)) => v,
-        Some(P::One(s)) => s.lines().map(|l| l.trim().trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == '-' || c == ' ').to_string()).filter(|l| !l.is_empty()).collect(),
+        Some(P::One(s)) => s
+            .lines()
+            .map(|l| l.trim().trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == '-' || c == ' ').to_string())
+            .filter(|l| !l.is_empty())
+            .collect(),
         _ => Vec::new(),
     })
 }
@@ -124,7 +128,9 @@ mod tests {
 
     #[test]
     fn parses_clean_fenced_and_sloppy_replies() {
-        let a = parse_action(r#"{"thought":"t","plan":["a","b"],"action":"run","command":"ls","verify":null,"summary":null,"question":null}"#).unwrap();
+        let a =
+            parse_action(r#"{"thought":"t","plan":["a","b"],"action":"run","command":"ls","verify":null,"summary":null,"question":null}"#)
+                .unwrap();
         assert_eq!(a.action, ActionKind::Run);
         assert_eq!(a.command.as_deref(), Some("ls"));
         assert_eq!(a.plan, vec!["a", "b"]);

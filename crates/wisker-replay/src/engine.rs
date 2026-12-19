@@ -57,7 +57,10 @@ pub fn plan(recipe: &Recipe, params: &[(String, String)], cwd: &Path, shell: &Sh
 pub enum Outcome {
     Verified,
     Completed,
-    Failed { step: usize, exit_code: Option<i32> },
+    Failed {
+        step: usize,
+        exit_code: Option<i32>,
+    },
     VerificationFailed,
     Aborted,
     Interrupted,
@@ -97,7 +100,14 @@ enum StepResult {
 }
 
 impl Runner<'_> {
-    fn run_cmd(&mut self, step: Option<&RenderedStep>, command: &str, cwd: &Path, timeout: Option<Duration>, verification: bool) -> Result<StepResult> {
+    fn run_cmd(
+        &mut self,
+        step: Option<&RenderedStep>,
+        command: &str,
+        cwd: &Path,
+        timeout: Option<Duration>,
+        verification: bool,
+    ) -> Result<StepResult> {
         let v = decide(self.ui, self.opts.agent.approval, self.opts.agent.interactive, &mut self.always, command);
         self.rec.record(self.store, &v.event(command), v.author())?;
         if v.abort {
@@ -125,9 +135,16 @@ impl Runner<'_> {
             r.exit_code = Some(127);
         }
         self.ui.on(UiEvent::Finished { command: &v.command, result: &r, verification });
-        let output = if r.output.is_empty() { None } else { Some(self.store.put_blob(wisker_core::privacy::redact(&r.output).as_bytes())?) };
+        let output =
+            if r.output.is_empty() { None } else { Some(self.store.put_blob(wisker_core::privacy::redact(&r.output).as_bytes())?) };
         let ev = if verification {
-            Event::Verification { command: v.command.clone(), passed: r.success(), exit_code: r.exit_code, duration_ms: r.duration.as_millis() as u64, output }
+            Event::Verification {
+                command: v.command.clone(),
+                passed: r.success(),
+                exit_code: r.exit_code,
+                duration_ms: r.duration.as_millis() as u64,
+                output,
+            }
         } else {
             Event::Command {
                 command: v.command.clone(),
@@ -191,8 +208,12 @@ fn drive(
                 if runner.opts.adapt {
                     return adapt(runner, recipe, steps, s.index, exit_code, make_backend, ran);
                 }
-                let what = if exit_code.is_some() { format!("failed (exit {})", exit_code.unwrap_or(-1)) } else { "was not approved".into() };
-                runner.end(SessionStatus::Failed, &format!("step {} `{}` {what}; rerun with --adapt to let the agent repair it", s.index + 1, s.run))?;
+                let what =
+                    if exit_code.is_some() { format!("failed (exit {})", exit_code.unwrap_or(-1)) } else { "was not approved".into() };
+                runner.end(
+                    SessionStatus::Failed,
+                    &format!("step {} `{}` {what}; rerun with --adapt to let the agent repair it", s.index + 1, s.run),
+                )?;
                 return Ok(report(&runner, Outcome::Failed { step: s.index, exit_code }, ran));
             }
         }
@@ -220,7 +241,15 @@ fn report(r: &Runner<'_>, outcome: Outcome, steps_run: usize) -> Report {
     Report { branch: r.rec.branch.clone(), session: r.rec.session.clone(), outcome, steps_run }
 }
 
-fn adapt(runner: Runner<'_>, recipe: &Recipe, steps: &[RenderedStep], failed: usize, exit_code: Option<i32>, make_backend: BackendFactory<'_>, ran: usize) -> Result<Report> {
+fn adapt(
+    runner: Runner<'_>,
+    recipe: &Recipe,
+    steps: &[RenderedStep],
+    failed: usize,
+    exit_code: Option<i32>,
+    make_backend: BackendFactory<'_>,
+    ran: usize,
+) -> Result<Report> {
     let Runner { store, ui, mut rec, shell, opts, interrupt, .. } = runner;
     let remaining: Vec<String> = steps.iter().skip(failed + 1).map(|s| format!("- `{}`", s.run)).collect();
     let what = match (steps.get(failed), exit_code) {
@@ -273,7 +302,14 @@ pub fn replay(
     };
     let rec = Recorder::begin(store, &start, "user")?;
     let (session, branch) = (rec.session.clone(), rec.branch.clone());
-    ui.on(UiEvent::Started { session: &session, branch: &branch, backend: "replay", model: &recipe.recipe.name, goal: &recipe.recipe.description, resumed: false });
+    ui.on(UiEvent::Started {
+        session: &session,
+        branch: &branch,
+        backend: "replay",
+        model: &recipe.recipe.name,
+        goal: &recipe.recipe.description,
+        resumed: false,
+    });
     let runner = Runner { store, ui, rec, shell, opts, interrupt, always: Vec::new() };
     drive(runner, &rendered, &steps, 0, cwd, make_backend)
 }
@@ -288,7 +324,15 @@ pub fn is_plain_replay(store: &mut Store, branch: &str) -> Result<bool> {
 }
 
 /// Resume an interrupted replay from the first step that has not succeeded.
-pub fn resume(store: &mut Store, branch: &str, ui: &mut dyn AgentUi, shell: Shell, opts: &ReplayOptions, interrupt: Arc<AtomicBool>, make_backend: BackendFactory<'_>) -> Result<Report> {
+pub fn resume(
+    store: &mut Store,
+    branch: &str,
+    ui: &mut dyn AgentUi,
+    shell: Shell,
+    opts: &ReplayOptions,
+    interrupt: Arc<AtomicBool>,
+    make_backend: BackendFactory<'_>,
+) -> Result<Report> {
     let tip = store.resolve(branch)?;
     let chain = store.session_chain(tip)?;
     let Some(Event::SessionStart { recipe: Some(recipe_id), cwd, .. }) = chain.first().map(|e| e.event.clone()) else {
@@ -311,7 +355,14 @@ pub fn resume(store: &mut Store, branch: &str, ui: &mut dyn AgentUi, shell: Shel
     let mut rec = Recorder::attach(store, &branch_name)?;
     rec.record(store, &Event::Note { text: format!("resuming replay at step {}", next + 1) }, "user")?;
     let (session, br) = (rec.session.clone(), rec.branch.clone());
-    ui.on(UiEvent::Started { session: &session, branch: &br, backend: "replay", model: &recipe.recipe.name, goal: &recipe.recipe.description, resumed: true });
+    ui.on(UiEvent::Started {
+        session: &session,
+        branch: &br,
+        backend: "replay",
+        model: &recipe.recipe.name,
+        goal: &recipe.recipe.description,
+        resumed: true,
+    });
     let runner = Runner { store, ui, rec, shell, opts, interrupt, always: Vec::new() };
     drive(runner, &rendered, &steps, next, &cwd, make_backend)
 }

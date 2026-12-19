@@ -19,7 +19,13 @@ pub struct CodexCli {
 
 impl CodexCli {
     pub fn new(cfg: &CliBackendConfig, model: Option<String>, tmp: PathBuf) -> Self {
-        Self { bin: cfg.bin.clone(), model, extra: cfg.extra_args.clone(), timeout: Duration::from_secs(cfg.timeout_secs.unwrap_or(900)), tmp }
+        Self {
+            bin: cfg.bin.clone(),
+            model,
+            extra: cfg.extra_args.clone(),
+            timeout: Duration::from_secs(cfg.timeout_secs.unwrap_or(900)),
+            tmp,
+        }
     }
 }
 
@@ -75,7 +81,8 @@ impl Backend for CodexCli {
         let _ = std::fs::remove_file(&out_file);
         let _ = schema_file;
         let (_, stderr, code) = result?;
-        let text = text.with_context(|| format!("codex produced no final message (exit {code:?}): {}", wisker_core::text::one_line(&stderr, 400)))?;
+        let text = text
+            .with_context(|| format!("codex produced no final message (exit {code:?}): {}", wisker_core::text::one_line(&stderr, 400)))?;
         if text.trim().is_empty() {
             bail!("codex returned an empty message (exit {code:?})");
         }

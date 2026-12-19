@@ -50,7 +50,11 @@ impl Backend for OllamaChat {
     fn check(&self) -> Result<String> {
         let r = wisker_core::http::get(&format!("{}/api/tags", self.url.trim_end_matches('/')), Duration::from_secs(3))?;
         let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
-        let models: Vec<String> = v.get("models").and_then(|m| m.as_array()).map(|a| a.iter().filter_map(|m| m.get("name")?.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        let models: Vec<String> = v
+            .get("models")
+            .and_then(|m| m.as_array())
+            .map(|a| a.iter().filter_map(|m| m.get("name")?.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
         let has = models.iter().any(|m| *m == self.model || m.split(':').next() == Some(self.model.as_str()));
         Ok(format!("{} at {} ({} models{})", self.model, self.url, models.len(), if has { "" } else { "; model not pulled yet" }))
     }
@@ -85,9 +89,16 @@ impl Backend for OpenAiChat {
             "messages": [{"role": "system", "content": req.system}, {"role": "user", "content": req.prompt}],
             "temperature": 0.2,
         });
-        let text = wisker_core::http::post_json(&format!("{}/v1/chat/completions", self.url.trim_end_matches('/')), &body.to_string(), self.timeout)?;
+        let text = wisker_core::http::post_json(
+            &format!("{}/v1/chat/completions", self.url.trim_end_matches('/')),
+            &body.to_string(),
+            self.timeout,
+        )?;
         let v: serde_json::Value = serde_json::from_str(&text)?;
-        let content = v.pointer("/choices/0/message/content").and_then(|c| c.as_str()).ok_or_else(|| anyhow!("unexpected chat completion response"))?;
+        let content = v
+            .pointer("/choices/0/message/content")
+            .and_then(|c| c.as_str())
+            .ok_or_else(|| anyhow!("unexpected chat completion response"))?;
         Ok(LlmReply { text: content.to_string(), model: self.model.clone(), cost_usd: Some(0.0) })
     }
     fn check(&self) -> Result<String> {

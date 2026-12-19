@@ -35,11 +35,20 @@ impl Spinner {
         let handle = std::thread::Builder::new()
             .name("wisker-spinner".into())
             .spawn(move || {
-                let frames: &[&str] = if style::fancy() { &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] } else { &["|", "/", "-", "\\"] };
+                let frames: &[&str] = if style::fancy() {
+                    &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+                } else {
+                    &["|", "/", "-", "\\"]
+                };
                 let start = Instant::now();
                 let mut i = 0;
                 while !flag.load(Ordering::Relaxed) {
-                    let line = format!("\r\x1b[2K  {} {} {}", cyan(frames[i % frames.len()]), msg, gray(format!("{:.1}s", start.elapsed().as_secs_f32())));
+                    let line = format!(
+                        "\r\x1b[2K  {} {} {}",
+                        cyan(frames[i % frames.len()]),
+                        msg,
+                        gray(format!("{:.1}s", start.elapsed().as_secs_f32()))
+                    );
                     let _ = std::io::stderr().write_all(line.as_bytes());
                     i += 1;
                     for _ in 0..8 {
@@ -133,7 +142,13 @@ impl AgentUi for ConsoleUi {
                     } else {
                         format!("exit {}", result.exit_code.map_or("?".into(), |c| c.to_string()))
                     };
-                    eprintln!("  {} {}{} {}", red(style::sym_fail()), red(format!("{what}{why}")), gray(format!(" {} ", style::sym_dot())), gray(took));
+                    eprintln!(
+                        "  {} {}{} {}",
+                        red(style::sym_fail()),
+                        red(format!("{what}{why}")),
+                        gray(format!(" {} ", style::sym_dot())),
+                        gray(took)
+                    );
                 }
             }
             UiEvent::Hint(h) => eprintln!("  {} {}", yellow(style::sym_hint()), gray(h)),
@@ -197,7 +212,10 @@ impl AgentUi for ConsoleUi {
                     return Answer::Deny(why.map(|w| w.trim().to_string()).filter(|w| !w.is_empty()));
                 }
                 'e' => {
-                    if let Some(edited) = editor::read_text(&format!("    {} ", cyan("edit ›")), command).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                    if let Some(edited) = editor::read_text(&format!("    {} ", cyan("edit ›")), command)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                    {
                         return Answer::Edit(edited);
                     }
                 }

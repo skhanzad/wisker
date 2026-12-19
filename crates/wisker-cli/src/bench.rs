@@ -96,7 +96,16 @@ pub fn run(app: &mut App, n: usize) -> Result<i32> {
             cut -= 1;
         }
         let prefix = &cmd[..cut];
-        let q = Query { buffer: prefix, cwd: Some(dir), last_cmd: None, last_exit: None, last_output: None, project: Some(&project), now, limit: 6 };
+        let q = Query {
+            buffer: prefix,
+            cwd: Some(dir),
+            last_cmd: None,
+            last_exit: None,
+            last_output: None,
+            project: Some(&project),
+            now,
+            limit: 6,
+        };
         let s = Instant::now();
         let out = model.predict(&q, &rules);
         lat.push(s.elapsed());
@@ -154,7 +163,11 @@ pub fn run(app: &mut App, n: usize) -> Result<i32> {
         }
         store.sync()?;
         let took = s.elapsed();
-        row("store", "record", format!("{:.0} events/s (event + output blob + commit + ref CAS, fsync at end)", events as f64 / took.as_secs_f64()));
+        row(
+            "store",
+            "record",
+            format!("{:.0} events/s (event + output blob + commit + ref CAS, fsync at end)", events as f64 / took.as_secs_f64()),
+        );
         let tip = rec.tip.expect("recorded");
         let s = Instant::now();
         let chain = store.session_chain(tip)?;
@@ -162,7 +175,17 @@ pub fn run(app: &mut App, n: usize) -> Result<i32> {
         let s = Instant::now();
         let r = store.verify()?;
         let took = s.elapsed();
-        row("", "verify", format!("{} objects, {:.1} MiB in {} ({:.0} MiB/s)", r.objects, r.bytes as f64 / 1048576.0, us(took), r.bytes as f64 / 1048576.0 / took.as_secs_f64()));
+        row(
+            "",
+            "verify",
+            format!(
+                "{} objects, {:.1} MiB in {} ({:.0} MiB/s)",
+                r.objects,
+                r.bytes as f64 / 1048576.0,
+                us(took),
+                r.bytes as f64 / 1048576.0 / took.as_secs_f64()
+            ),
+        );
         Ok(())
     })();
     let _ = std::fs::remove_dir_all(&dir);
@@ -188,7 +211,15 @@ pub fn run(app: &mut App, n: usize) -> Result<i32> {
         let (d50, ..) = percentiles(direct);
         let (s50, ..) = percentiles(via_shell);
         row("exec", "direct spawn", format!("p50 {} (git --version)", us(d50)));
-        row("", &format!("via {}", shell.name()), format!("p50 {} ({:.0}x slower: why wisker skips the shell when it can)", us(s50), s50.as_secs_f64() / d50.as_secs_f64().max(1e-9)));
+        row(
+            "",
+            &format!("via {}", shell.name()),
+            format!(
+                "p50 {} ({:.0}x slower: why wisker skips the shell when it can)",
+                us(s50),
+                s50.as_secs_f64() / d50.as_secs_f64().max(1e-9)
+            ),
+        );
     } else {
         row("exec", "skipped", gray("git not found"));
     }

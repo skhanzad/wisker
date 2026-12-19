@@ -123,8 +123,12 @@ pub enum Event {
         forked_from: Option<String>,
     },
     /// The user refined the objective mid-flight (or when resuming/forking).
-    Refinement { text: String },
-    Plan { steps: Vec<String> },
+    Refinement {
+        text: String,
+    },
+    Plan {
+        steps: Vec<String>,
+    },
     /// One model round-trip; request and response are stored verbatim as blobs.
     LlmExchange {
         backend: String,
@@ -138,7 +142,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost_usd: Option<f64>,
     },
-    Thought { text: String },
+    Thought {
+        text: String,
+    },
     Approval {
         command: String,
         risk: String,
@@ -177,9 +183,18 @@ pub enum Event {
         output: Option<ObjectId>,
     },
     /// Git working-tree snapshot taken before a risky step.
-    Checkpoint { repo: String, sha: String, reason: String },
-    Note { text: String },
-    SessionEnd { status: SessionStatus, summary: String },
+    Checkpoint {
+        repo: String,
+        sha: String,
+        reason: String,
+    },
+    Note {
+        text: String,
+    },
+    SessionEnd {
+        status: SessionStatus,
+        summary: String,
+    },
 }
 
 fn is_false(b: &bool) -> bool {
@@ -208,7 +223,12 @@ impl Event {
         use wisker_core::text::one_line;
         match self {
             Event::SessionStart { mode, goal, backend, .. } => {
-                format!("{} session: {}{}", mode.as_str(), one_line(goal, 100), backend.as_ref().map(|b| format!(" [{b}]")).unwrap_or_default())
+                format!(
+                    "{} session: {}{}",
+                    mode.as_str(),
+                    one_line(goal, 100),
+                    backend.as_ref().map(|b| format!(" [{b}]")).unwrap_or_default()
+                )
             }
             Event::Refinement { text } => format!("refine: {}", one_line(text, 100)),
             Event::Plan { steps } => format!("plan ({} steps): {}", steps.len(), one_line(&steps.join("; "), 100)),

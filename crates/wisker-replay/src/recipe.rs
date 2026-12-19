@@ -127,7 +127,11 @@ impl Recipe {
     /// Placeholder names used anywhere in the recipe.
     pub fn referenced(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        let texts = self.steps.iter().flat_map(|s| std::iter::once(s.run.as_str()).chain(s.cwd.as_deref())).chain(self.verify.as_ref().map(|v| v.run.as_str()));
+        let texts = self
+            .steps
+            .iter()
+            .flat_map(|s| std::iter::once(s.run.as_str()).chain(s.cwd.as_deref()))
+            .chain(self.verify.as_ref().map(|v| v.run.as_str()));
         for t in texts {
             for (_, _, n) in placeholders(t) {
                 if !names.contains(&n) {

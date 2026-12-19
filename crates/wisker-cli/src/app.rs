@@ -107,7 +107,8 @@ impl App {
             (None, true) => "auto",
             (None, false) => self.cfg.agent.approval.as_str(),
         };
-        let approval = ApprovalMode::parse(mode).ok_or_else(|| anyhow!("unknown approval mode {mode:?} (expected paranoid, safe, auto or yolo)"))?;
+        let approval =
+            ApprovalMode::parse(mode).ok_or_else(|| anyhow!("unknown approval mode {mode:?} (expected paranoid, safe, auto or yolo)"))?;
         Ok(AgentOptions {
             max_steps: f.max_steps.unwrap_or(self.cfg.agent.max_steps).max(1),
             approval,
@@ -129,7 +130,14 @@ impl App {
         let cwd = cwd.to_string_lossy().into_owned();
         if let Ok(p) = self.predictor() {
             for (cmd, exit, dur) in cmds {
-                let rec = HistoryRecord { ts: wisker_core::time::now_ms(), cmd: cmd.clone(), cwd: Some(cwd.clone()), exit: *exit, dur: Some(*dur), src: Some(src.to_string()) };
+                let rec = HistoryRecord {
+                    ts: wisker_core::time::now_ms(),
+                    cmd: cmd.clone(),
+                    cwd: Some(cwd.clone()),
+                    exit: *exit,
+                    dur: Some(*dur),
+                    src: Some(src.to_string()),
+                };
                 let _ = p.record(rec);
             }
         }

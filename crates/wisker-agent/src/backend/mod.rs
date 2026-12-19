@@ -55,8 +55,12 @@ pub fn create(spec: &str, cfg: &Config, paths: &Paths, model: Option<&str>) -> R
     };
     let pick = |configured: &Option<String>| model.map(str::to_string).or_else(|| arg.map(str::to_string)).or_else(|| configured.clone());
     Ok(match kind {
-        "claude" | "claude-code" => Box::new(ClaudeCode::new(&cfg.backends.claude, pick(&cfg.backends.claude.model).or(cfg.agent.model.clone()))),
-        "codex" | "chatgpt" => Box::new(CodexCli::new(&cfg.backends.codex, pick(&cfg.backends.codex.model).or(cfg.agent.model.clone()), paths.tmp_dir())),
+        "claude" | "claude-code" => {
+            Box::new(ClaudeCode::new(&cfg.backends.claude, pick(&cfg.backends.claude.model).or(cfg.agent.model.clone())))
+        }
+        "codex" | "chatgpt" => {
+            Box::new(CodexCli::new(&cfg.backends.codex, pick(&cfg.backends.codex.model).or(cfg.agent.model.clone()), paths.tmp_dir()))
+        }
         "ollama" => Box::new(OllamaChat::new(&cfg.backends.ollama, pick(&cfg.backends.ollama.model))),
         "openai" | "local" | "llamacpp" | "lmstudio" => Box::new(OpenAiChat::new(&cfg.backends.openai, pick(&cfg.backends.openai.model))),
         "script" => Box::new(Scripted::from_file(Path::new(arg.ok_or_else(|| anyhow!("script backend needs a path: script:<file>"))?))?),
@@ -66,7 +70,14 @@ pub fn create(spec: &str, cfg: &Config, paths: &Paths, model: Option<&str>) -> R
 
 /// Run a CLI with `stdin` piped in, enforcing a timeout and honoring cancellation.
 /// Returns (stdout, stderr, exit code).
-pub(crate) fn run_cli(program: &Path, args: &[String], stdin: &str, cwd: &Path, timeout: Duration, cancel: &AtomicBool) -> Result<(String, String, Option<i32>)> {
+pub(crate) fn run_cli(
+    program: &Path,
+    args: &[String],
+    stdin: &str,
+    cwd: &Path,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> Result<(String, String, Option<i32>)> {
     let mut cmd = Command::new(program);
     cmd.args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
@@ -126,7 +137,8 @@ pub(crate) fn run_cli(program: &Path, args: &[String], stdin: &str, cwd: &Path, 
 
 pub(crate) fn resolve(bin: &Option<String>, default: &str) -> Result<PathBuf> {
     let name = bin.as_deref().unwrap_or(default);
-    wisker_core::shell::resolve_program(name).ok_or_else(|| anyhow!("`{name}` was not found on PATH; install it or set backends.{default}.bin in config.toml"))
+    wisker_core::shell::resolve_program(name)
+        .ok_or_else(|| anyhow!("`{name}` was not found on PATH; install it or set backends.{default}.bin in config.toml"))
 }
 
 /// Can this program receive arbitrary (multi-line, quoted) arguments safely? Batch-file

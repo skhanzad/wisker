@@ -82,7 +82,10 @@ fn json(o: &Output) -> serde_json::Value {
 fn agent_versioning_recipes_and_replay() {
     let sb = Sandbox::new("e2e");
     let w1 = sb.dir("w1");
-    let backend = sb.script("plan.jsonl", &[action("run", Some("git init -q"), None), action("done", None, Some("git rev-parse --is-inside-work-tree"))]);
+    let backend = sb.script(
+        "plan.jsonl",
+        &[action("run", Some("git init -q"), None), action("done", None, Some("git rev-parse --is-inside-work-tree"))],
+    );
 
     // 1. The agent runs a goal to verified completion.
     let out = sb.run_in(&w1, &["do", "turn this folder into a git repository", "-b", &backend, "-y", "--no-checkpoints"], None);
@@ -184,7 +187,9 @@ fn record_predict_forget_and_hooks() {
     let sb = Sandbox::new("predict");
     let w = sb.dir("proj");
     let cwd = w.to_string_lossy().into_owned();
-    for (cmd, exit) in [("cargo build", 0), ("cargo test", 0), ("cargo build", 0), ("cargo test", 0), ("cargo build", 101), ("cargo clippy", 0)] {
+    for (cmd, exit) in
+        [("cargo build", 0), ("cargo test", 0), ("cargo build", 0), ("cargo test", 0), ("cargo build", 101), ("cargo clippy", 0)]
+    {
         ok(&sb.run(&["record", "--cmd", cmd, "--exit", &exit.to_string(), "--cwd", &cwd, "--shell", "test"]));
     }
     // Secrets are never learned.

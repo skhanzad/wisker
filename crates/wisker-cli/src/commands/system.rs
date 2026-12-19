@@ -52,7 +52,11 @@ pub fn doctor(app: &mut App) -> Result<i32> {
     let t = Instant::now();
     let p = app.predictor()?;
     let s = p.model.stats();
-    line(true, "model", format!("{} commands, {} observations, loaded in {:.1} ms", s.commands, s.observations, t.elapsed().as_secs_f64() * 1000.0));
+    line(
+        true,
+        "model",
+        format!("{} commands, {} observations, loaded in {:.1} ms", s.commands, s.observations, t.elapsed().as_secs_f64() * 1000.0),
+    );
     match app.cfg.predict.slm.as_str() {
         "off" | "" => line(true, "local SLM", gray("off (set predict.slm = \"ollama\" or \"openai\" to enable)")),
         kind => {
@@ -69,7 +73,11 @@ pub fn doctor(app: &mut App) -> Result<i32> {
     println!("{}", cyan("workflow store"));
     let store = app.store()?;
     let refs = store.refs()?;
-    line(true, "store", format!("{} objects, {} branches (run `wisker verify` for a full integrity check)", store.object_count(), refs.branches.len()));
+    line(
+        true,
+        "store",
+        format!("{} objects, {} branches (run `wisker verify` for a full integrity check)", store.object_count(), refs.branches.len()),
+    );
     Ok(0)
 }
 

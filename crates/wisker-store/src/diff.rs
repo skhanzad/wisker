@@ -76,7 +76,8 @@ pub fn transcript_lines(ev: &Event) -> Vec<String> {
             vec![format!("{d} ({by}): {command}")]
         }
         Event::Command { command, exit_code, timed_out, .. } => {
-            let status = if *timed_out { "timeout".to_string() } else { exit_code.map(|c| format!("exit {c}")).unwrap_or_else(|| "killed".into()) };
+            let status =
+                if *timed_out { "timeout".to_string() } else { exit_code.map(|c| format!("exit {c}")).unwrap_or_else(|| "killed".into()) };
             vec![format!("$ {command}  [{status}]")]
         }
         Event::Verification { command, passed, .. } => vec![format!("verify {}: {command}", if *passed { "passed" } else { "FAILED" })],

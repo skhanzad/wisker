@@ -185,7 +185,11 @@ fn parse_make_targets(text: &str) -> Vec<String> {
                 continue; // `X := value`
             }
             for t in target.split_whitespace() {
-                if !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c)) && !t.contains('%') && !out.iter().any(|x| x == t) {
+                if !t.is_empty()
+                    && t.chars().all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
+                    && !t.contains('%')
+                    && !out.iter().any(|x| x == t)
+                {
                     out.push(t.to_string());
                 }
             }
@@ -237,10 +241,7 @@ impl EnvSnapshot {
             cwd: cwd.to_path_buf(),
             git: git_info(cwd),
             project: detect_project(cwd),
-            tools: PROBED_TOOLS
-                .iter()
-                .map(|t| (t.to_string(), crate::shell::resolve_program(t).is_some()))
-                .collect(),
+            tools: PROBED_TOOLS.iter().map(|t| (t.to_string(), crate::shell::resolve_program(t).is_some())).collect(),
         }
     }
 

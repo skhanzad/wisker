@@ -155,7 +155,6 @@ impl Line<'_> {
         self.cands.get(self.idx).filter(|c| c.text.len() > self.buf.len() && c.text.starts_with(&self.buf))
     }
 
-
     fn render(&mut self, out: &mut impl Write, ghost: bool) -> io::Result<()> {
         let mut s = String::with_capacity(self.prompt.len() + self.buf.len() * 2 + 64);
         if self.row > 0 {
@@ -186,17 +185,19 @@ impl Line<'_> {
         s.push_str(prompt);
         push_text(&mut s, text);
         let (mut r, mut c) = advance(pend.0, pend.1, text, self.width);
-        if ghost && self.search.is_none()
-            && let Some(g) = self.ghost() {
-                let suffix = &g.text[self.buf.len()..];
-                s.push_str(&style::gray(suffix));
-                (r, c) = advance(r, c, suffix, self.width);
-                if matches!(g.source, "fix" | "recovery" | "slm") {
-                    let label = format!("  {} {}", style::sym_dot(), g.source);
-                    s.push_str(&style::gray(&label));
-                    (r, c) = advance(r, c, &label, self.width);
-                }
+        if ghost
+            && self.search.is_none()
+            && let Some(g) = self.ghost()
+        {
+            let suffix = &g.text[self.buf.len()..];
+            s.push_str(&style::gray(suffix));
+            (r, c) = advance(r, c, suffix, self.width);
+            if matches!(g.source, "fix" | "recovery" | "slm") {
+                let label = format!("  {} {}", style::sym_dot(), g.source);
+                s.push_str(&style::gray(&label));
+                (r, c) = advance(r, c, &label, self.width);
             }
+        }
         if c >= self.width {
             s.push_str("\r\n");
             r += 1;

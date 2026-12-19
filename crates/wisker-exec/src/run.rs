@@ -48,7 +48,18 @@ pub struct ExecSpec<'a> {
 
 impl<'a> ExecSpec<'a> {
     pub fn new(command: &'a str, cwd: &'a Path, shell: &'a Shell) -> Self {
-        Self { command, cwd, shell, env: &[], io: Io::Tee, stdin_null: false, timeout: None, tail_bytes: 64 * 1024, interrupt: None, isolate: false }
+        Self {
+            command,
+            cwd,
+            shell,
+            env: &[],
+            io: Io::Tee,
+            stdin_null: false,
+            timeout: None,
+            tail_bytes: 64 * 1024,
+            interrupt: None,
+            isolate: false,
+        }
     }
 }
 
@@ -217,7 +228,13 @@ pub fn run(spec: &ExecSpec<'_>) -> ExecResult {
             direct = false;
             match cmd2.spawn() {
                 Ok(c) => c,
-                Err(e2) => return ExecResult { spawn_error: Some(format!("{e}; via shell: {e2}")), duration: start.elapsed(), ..Default::default() },
+                Err(e2) => {
+                    return ExecResult {
+                        spawn_error: Some(format!("{e}; via shell: {e2}")),
+                        duration: start.elapsed(),
+                        ..Default::default()
+                    };
+                }
             }
         }
         Err(e) => return ExecResult { spawn_error: Some(e.to_string()), duration: start.elapsed(), ..Default::default() },

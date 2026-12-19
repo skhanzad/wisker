@@ -41,7 +41,9 @@ impl Backend for Scripted {
     }
     fn complete(&mut self, req: &LlmRequest<'_>, _cancel: &AtomicBool) -> Result<LlmReply> {
         self.prompts.push(req.prompt.to_string());
-        let text = self.replies.pop_front().unwrap_or_else(|| r#"{"thought":"script exhausted","plan":[],"action":"fail","summary":"scripted backend ran out of replies"}"#.to_string());
+        let text = self.replies.pop_front().unwrap_or_else(|| {
+            r#"{"thought":"script exhausted","plan":[],"action":"fail","summary":"scripted backend ran out of replies"}"#.to_string()
+        });
         Ok(LlmReply { text, model: "scripted".into(), cost_usd: Some(0.0) })
     }
     fn check(&self) -> Result<String> {

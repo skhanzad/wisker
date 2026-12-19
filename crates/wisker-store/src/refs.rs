@@ -215,16 +215,40 @@ impl RefStore {
             for (name, b) in &refs.branches {
                 let old = c.refs.branches.get(name);
                 if old != Some(b) {
-                    push(LogLine { ts: now, name: name.clone(), old: old.map(|o| o.tip), new: Some(b.tip), reason: reason.to_string(), state: Some(b.clone()), head: None })?;
+                    push(LogLine {
+                        ts: now,
+                        name: name.clone(),
+                        old: old.map(|o| o.tip),
+                        new: Some(b.tip),
+                        reason: reason.to_string(),
+                        state: Some(b.clone()),
+                        head: None,
+                    })?;
                 }
             }
             for (name, old) in &c.refs.branches {
                 if !refs.branches.contains_key(name) {
-                    push(LogLine { ts: now, name: name.clone(), old: Some(old.tip), new: None, reason: reason.to_string(), state: None, head: None })?;
+                    push(LogLine {
+                        ts: now,
+                        name: name.clone(),
+                        old: Some(old.tip),
+                        new: None,
+                        reason: reason.to_string(),
+                        state: None,
+                        head: None,
+                    })?;
                 }
             }
             if refs.head != c.refs.head {
-                push(LogLine { ts: now, name: "HEAD".into(), old: c.refs.head_tip(), new: refs.head_tip(), reason: reason.to_string(), state: None, head: refs.head.clone() })?;
+                push(LogLine {
+                    ts: now,
+                    name: "HEAD".into(),
+                    old: c.refs.head_tip(),
+                    new: refs.head_tip(),
+                    reason: reason.to_string(),
+                    state: None,
+                    head: refs.head.clone(),
+                })?;
             }
             if log.is_empty() {
                 return Ok(out);
